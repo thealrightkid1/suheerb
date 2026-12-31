@@ -40,7 +40,7 @@ def finished(c, d):
     c = c + (np.exp(-(((XX + .12) / .62) ** 2 + ((YY - .34) / .30) ** 2)) * .20)[..., None] * np.array([1, .60, .30], np.float32)
     s = cv2.resize(np.maximum(c - .85, 0).clip(0, 8), (W // 4, H // 4), interpolation=cv2.INTER_AREA); c = c + cv2.resize(cv2.GaussianBlur(s, (0, 0), 3) * .16 + cv2.GaussianBlur(s, (0, 0), 14) * .14, (W, H))
     x = c * 1.02; x = np.clip((x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14), 0, 1) ** (1 / 2.2)
-    l = x.mean(2, keepdims=True); x = l + (x - l) * 1.10; x = x + (1 - l) ** 2 * np.array([-.020, .006, .012], np.float32) + l ** 2 * np.array([.018, .004, -.020], np.float32)
+    x = x + .10 * (x * x * (3 - 2 * x) - x) * 2; l = x.mean(2, keepdims=True); x = l + (x - l) * 1.10; x = x + (1 - l) ** 2 * np.array([-.020, .006, .012], np.float32) + l ** 2 * np.array([.018, .004, -.020], np.float32)
     x = x * (1 - .26 * np.clip(((XX - .5) / .62) ** 2 * .7 + ((YY - .5) / .60) ** 2, 0, 1) ** 1.6)[..., None]; x = x + (x - cv2.GaussianBlur(x, (0, 0), 1.1)) * .35
     return np.clip(x, 0, 1).astype(np.float32), d
 def plain(c, d): return np.clip(np.maximum(up(c), 0) ** (1 / 2.2), 0, 1).astype(np.float32), up(d, cv2.INTER_LINEAR)
@@ -49,7 +49,7 @@ def plain(c, d): return np.clip(np.maximum(up(c), 0) ** (1 / 2.2), 0, 1).astype(
 def front(t): return LNEAR + (LFAR + LSKY - LNEAR) * float(np.clip((t - T0) / (T1 - T0), 0, 1)) ** .92
 def key(d, hz=.50): l = np.log(np.maximum(d, 1)); return np.where(d > 8600, LFAR + LSKY * np.clip((hz - YY) / hz, 0, 1), l)
 def reveal(t, toy, td, real, rd):
-    td, rd = cv2.medianBlur(td, 5), cv2.medianBlur(rd, 5); D = front(t); wob = .05 * np.sin(XX * 23 + 5 * t) + .035 * np.sin(XX * 61 - 9 * t); kt, kr = key(td) + wob, key(rd) + wob
+    td, rd = cv2.medianBlur(td, 5), cv2.medianBlur(rd, 5); D = front(t); wob = .020 * np.sin(XX * 6.5 + 5 * t) + .010 * np.sin(XX * 15 - 8 * t); kt, kr = key(td) + wob, key(rd) + wob
     m = np.maximum(1 / (1 + np.exp(np.clip((kt - D) / .018, -40, 40))), 1 / (1 + np.exp(np.clip((kr - D) / .018, -40, 40))))[..., None].astype(np.float32); im = toy * (1 - m) + real * m
     e = np.minimum(np.abs(kt - D), np.abs(kr - D)) if D < LFAR else np.abs(kt - D); g = (np.exp(-(e / .030) ** 2) + .40 * np.exp(-np.abs(e) / .12))[..., None].astype(np.float32) * float(np.clip((t - T0) / .12, 0, 1) * np.clip((T1 - t) / .15, 0, 1))
     return 1 - (1 - im) * (1 - np.clip(g * np.array([1, .62, .20], np.float32) + g ** 3 * .6, 0, 1))
