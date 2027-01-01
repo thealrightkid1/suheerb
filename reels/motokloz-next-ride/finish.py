@@ -65,7 +65,8 @@ def lens(img, t):
         if R[i] < 2: continue
         k = int(R[i] * 1.3) + 2; x0, x1, y0, y1 = max(0, int(x[i]) - k), min(W, int(x[i]) + k), max(0, int(y[i]) - k), min(H, int(y[i]) + k)
         if x0 >= x1 or y0 >= y1: continue
-        u, v = (np.arange(x0, x1) - x[i])[None] / R[i], (np.arange(y0, y1) - y[i])[:, None] / (R[i] * 1.14); e = np.sqrt(u * u + v * v); a = ss(1.0, .86, e).astype(np.float32); mx[y0:y1, x0:x1] -= (a * u * R[i] * (2.2 + 2.5 * e * e)).astype(np.float32); my[y0:y1, x0:x1] -= (a * v * R[i] * (2.2 + 2.5 * e * e)).astype(np.float32); sh[y0:y1, x0:x1] += (a * (.34 * np.exp(-(((u + .35) / .22) ** 2 + ((v + .4) / .16) ** 2)) * 1.1 - .09 * e ** 4 * (v < .2))).astype(np.float32)
+        u, v = (np.arange(x0, x1) - x[i])[None] / R[i], (np.arange(y0, y1) - y[i])[:, None] / (R[i] * 1.14); th = np.arctan2(v, u); e = np.sqrt(u * u + v * v) * (1 + .11 * np.sin(2 * th + i) + .07 * np.sin(3 * th + 2.1 * i)); a = ss(.98, .70, e).astype(np.float32)          # uneven, flattened drops with soft rims
+        mx[y0:y1, x0:x1] -= (a * u * R[i] * 1.55).astype(np.float32); my[y0:y1, x0:x1] -= (a * v * R[i] * 1.75).astype(np.float32); sh[y0:y1, x0:x1] += (a * (.10 * np.clip(v, -1, 1) + .16 * np.exp(-(((u + .25) / .16) ** 2 + ((v + .42) / .10) ** 2)))).astype(np.float32)
     return np.clip(cv2.remap(img, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT) + sh[..., None], 0, 1)
 
 
