@@ -8,7 +8,7 @@ FPS, NF, W, H = 30, 192, 1080, 1920
 TL, TS = 1.20, 4.30                     # launch, splash
 V, RAMP_L, RAMP_H = 32.0, 12.0, 1.55
 ANG = 2 * RAMP_H / RAMP_L               # slope at the lip
-M_IN, M_OUT = (2.02, 2.50), (3.50, 4.02)  # finished world -> mesh, mesh -> finished world
+M_IN, M_OUT = (1.98, 2.56), (3.44, 4.08)  # finished world -> mesh, mesh -> finished world
 MORPH = (2.36, 3.62)                    # car -> jet ski
 ss = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((np.asarray(x, float) - a) / (b - a), 0, 1))
 _t = np.linspace(0, 8, 8001); _r = 1 - .42 * ss(1.55, 2.5, _t) * (1 - ss(3.45, 4.15, _t)); _tau = np.concatenate([[0], np.cumsum((_r[1:] + _r[:-1]) / 2 * np.diff(_t))]); _tau -= np.interp(TL, _t, _tau)

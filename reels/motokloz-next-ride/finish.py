@@ -2,7 +2,7 @@
 Finishing: haze, smoke and mist, the change-over between finished world and mesh world, lens water, lettering.
   python finish.py still FRAMEDIR frame out.png
   python finish.py film  FRAMEDIR out.mp4
-FRAMEDIR holds A_0000-0076, M_0060-0121 and B_0104-0191.
+FRAMEDIR holds A_0000-0076, M_0059-0122 and B_0103-0191.
 """
 import sys, os, math, subprocess
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, "..", "motokloz-road"))
@@ -47,12 +47,12 @@ def mesh(d, f):
     return np.clip(x * (1 - .30 * np.clip(((XX - .5) / .62) ** 2 * .7 + ((YY - .5) / .60) ** 2, 0, 1) ** 1.6)[..., None], 0, 1), z["d"]
 
 
-FAR = math.log(9000); SKY = 1.6
+FAR = math.log(9000); SKY = 5.0
 def bubble(d, t):
     """how far each pixel is from the vehicle, on a log scale; the sky continues outward from there"""
     p, R = M.camera(t); k = M.LENS / 36 * W; dx, dy = (XX * W - W / 2) / k, (H / 2 - YY * H) / k; n = np.sqrt(1 + dx * dx + dy * dy); c = (M.centre(t) - p) @ R; X = np.stack([dx / n * d, dy / n * d, -d / n], -1) - c.astype(np.float32); q = np.log(np.maximum(np.sqrt((X ** 2).sum(-1)), .5)); u, v, _ = M.project(M.centre(t), t); ang = np.hypot(XX * W - u, YY * H - v) / (1.1 * W); return np.where(d > 8600, FAR + SKY * np.clip(ang, 0, 1), q)
 def change(t, a, b, old, od, new, nd, tint):
-    s = float(np.clip((t - a) / (b - a), 0, 1)); lo = math.log(.45); D = lo + (FAR + SKY + .1 - lo) * s ** .95; od, nd = cv2.medianBlur(od.astype(np.float32), 5), cv2.medianBlur(nd.astype(np.float32), 5); wob = .05 * np.sin(XX * 9 + 6 * t) * np.cos(YY * 11 - 5 * t); ko, kn = bubble(od, t) + wob, bubble(nd, t) + wob; sg = lambda k: 1 / (1 + np.exp(np.clip((k - D) / .035, -40, 40)))
+    s = float(np.clip((t - a) / (b - a), 0, 1)); lo = math.log(.45); D = lo + (FAR + SKY + .1 - lo) * s ** .74; od, nd = cv2.medianBlur(od.astype(np.float32), 5), cv2.medianBlur(nd.astype(np.float32), 5); wob = .05 * np.sin(XX * 9 + 6 * t) * np.cos(YY * 11 - 5 * t); ko, kn = bubble(od, t) + wob, bubble(nd, t) + wob; sg = lambda k: 1 / (1 + np.exp(np.clip((k - D) / .035, -40, 40)))
     m = np.maximum(sg(ko), sg(kn))[..., None].astype(np.float32); im = old * (1 - m) + new * m; e = np.minimum(np.abs(ko - D), np.abs(kn - D)); g = (np.exp(-(e / .045) ** 2) + .38 * np.exp(-e / .22))[..., None].astype(np.float32) * math.sin(math.pi * min(1, .12 + s * .88)) ** .5; return 1 - (1 - im) * (1 - np.clip(g * np.array(tint, np.float32) + .5 * g ** 3, 0, 1))
 
 

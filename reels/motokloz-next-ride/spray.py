@@ -43,7 +43,7 @@ def water(x, y, t):
         a = np.maximum(y_age(y, t), 0) * ((y > YS - 1) & (y < centre(t)[1] + .6)); on = (y > YS - .8) & (a > 0); j = .5 * vnoise(x * 2.1, y * 1.6) + .3 * vnoise(x * 5.3, y * 4.7) + .2 * vnoise(x * 13, y * 11); X = np.abs(x); arm = .55 + 2.3 * a ** .75; g = np.exp(-a * .75)
         z = z + on * (-.30 * np.exp(-a * 2.2) * np.exp(-(X / .55) ** 2) + .24 * g * np.exp(-((X - arm) / (.26 + .5 * a)) ** 2) + .16 * np.exp(-a * 1.1) * np.exp(-(X / (.4 + .5 * a)) ** 2) * ss(.15, .5, a) * (1 + 1.3 * j) + .07 * j * np.exp(-a * .8) * (X < arm + .4))
         foam = on * np.maximum((1 - ss(arm * .55, arm * 1.06, X + .55 * j)) * (.42 + .58 * np.exp(-a * 1.3)), .9 * np.exp(-((X - arm - .1 * j) / (.16 + .28 * a)) ** 2) * np.exp(-a * .55))
-        q = t - TS; R = np.hypot(x, (y - YS - 1.5 * (1 - np.exp(-2 * q))) * .85); R0 = .6 + 5.2 * (1 - np.exp(-1.5 * q)); z = z + .62 * np.exp(-2.1 * q) * ss(0, .06, q) * np.exp(-((R - R0) / (.35 + .5 * q)) ** 2) * (1 + .5 * j) - .55 * np.exp(-5 * q) * ss(0, .05, q) * np.exp(-(R / (R0 * .7)) ** 2)
+        q = t - TS; R = np.hypot(x, (y - YS - 1.5 * (1 - np.exp(-2 * q))) * .85); R0 = .6 + 5.2 * (1 - np.exp(-1.5 * q)); z = z + .34 * np.exp(-2.1 * q) * ss(0, .06, q) * np.exp(-((R - R0) / (.35 + .5 * q)) ** 2) * (1 + .5 * j) - .55 * np.exp(-5 * q) * ss(0, .05, q) * np.exp(-(R / (R0 * .7)) ** 2)
         foam = np.maximum(foam, (1 - ss(R0 * .75, R0 * 1.12, R + 1.0 * j)) * (.40 + .6 * np.exp(-1.0 * q)) * ss(0, .05, q))
     return z, np.clip(foam, 0, 1)
 

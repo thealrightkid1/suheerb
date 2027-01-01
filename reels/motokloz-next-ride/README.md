@@ -22,8 +22,8 @@ Needs Python 3.13 with `bpy`, `numpy`, `scipy`, `numba`, `shapely`, `scikit-imag
 
     python export.py models
     python world.py A frames .6667 16 0-76
-    python world.py B frames .6667 16 104-191
-    python mesh.py models frames 60-121
+    python world.py B frames .6667 16 103-191
+    python mesh.py models frames 59-122
     python finish.py film frames silent.mp4
     python sound.py silent.mp4 next-ride-test.mp4
 
