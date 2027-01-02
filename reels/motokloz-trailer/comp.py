@@ -76,15 +76,16 @@ class Final(RC.Film):
         if J is None: C, Z, s.v, dd = s.plate(fmt, i, o.k, W, H, ray); pl = s.place(o.k)
         else: C, Z, dd, pl = s.jolt(sh, i, fmt, t, J, ry, ray, W, H, cam_, o)
         # light drawn by hand: strokes, sparks, the logo's arc and needle
-        n = 6 if J or final else 3; G = np.zeros((H, W, 3), np.float32); Co = 0; Ao = 0
+        n = 10 if J else 6 if final else 1; G = np.zeros((H, W, 3), np.float32); Co = 0; Ao = 0
         for j in range(n):
-            tj = min(t + (j + .5) / n * .5 / FPS, sh.t1 - 1e-4); pj, Rj, fj = cam_(tj); jx, jy = ((0, 0), (.33, -.25), (-.3, .3), (-.12, -.38), (.4, .2), (-.4, -.1))[j]; cj = (pj, Rj, fj, W / 2 + jx, H / 2 + jy); x = tj - sh.t0; qj = float(sh.q(min(x, sh.dur))); oj = pose(qj); L = []; g = np.zeros((H, W, 3), np.float32)
+            tj = min(t + (j + .5) / n * .5 / FPS, sh.t1 - 1e-4); pj, Rj, fj = cam_(tj); jx, jy = ((0, 0), (.33, -.25), (-.3, .3), (-.12, -.38), (.4, .2), (-.4, -.1))[j % 6]; cj = (pj, Rj, fj, W / 2 + jx, H / 2 + jy); x = tj - sh.t0; qj = float(sh.q(min(x, sh.dur))); oj = pose(qj); L = []; g = np.zeros((H, W, 3), np.float32)
             if J: L += s.lines(J[0], x - next(b for a, b in sh.jolt if a == J[0]), cj, oj)
             if final and qj > LEGS[5].g0: Z2 = Z.copy(); C2 = np.zeros((H, W, 4), np.float32); s.formation(qj, cj, Z2, C2, g, L); m = Z2 < Z - 1e-4; Co = Co + C2[..., :3] * m[..., None] / n; Ao = Ao + m / n
-            dq = float(sh.q(min(x + .01, sh.dur)) - sh.q(max(x - .01, 0))) / .02; a1, a2, h, kd = fx.sparks_at(s.Kk, qj, max(.010, .030 * dq))
-            if len(h): cc = np.array([[3.4, 1.45, .34], [.26, .29, .33], [.0, .0, .0]], np.float32)[kd] * h[:, None]; cc[kd == 1] *= 0 if oj.kind == "ski" else 1; k = kd < 2; L.append((cs(a1[k].astype(np.float32), cj), cs(a2[k].astype(np.float32), cj), cc[k].astype(np.float32), np.array([1.9, 1.5, 0], np.float32)[kd[k]]))
             for a1, a2, cc, wd in L: wires(a1, a2, cc, wd * 1.35, *cj[2:], Z, g, .05, .01)
             G += g / n
+        # sparks: one clean streak each, from where the shutter opens to where it closes
+        te = min(t + .5 / FPS, sh.t1 - 1e-4); c0, c1 = ((lambda c: (c[0], c[1], c[2], W / 2, H / 2))(cam_(y)) for y in (t, te)); q0, q1 = float(sh.q(tau)), float(sh.q(min(te - sh.t0, sh.dur))); a1, a2, h, kd = fx.sparks_at(s.Kk, q1, max(.006, q1 - q0 + .008))
+        if len(h): cc = np.array([[3.4, 1.45, .34], [.26, .29, .33], [.0, .0, .0]], np.float32)[kd] * h[:, None]; cc[kd == 1] *= 0 if o.kind == "ski" else 1; k = kd < 2; wires(cs(a1[k].astype(np.float32), c0), cs(a2[k].astype(np.float32), c1), cc[k].astype(np.float32), np.array([2.3, 1.9, 0], np.float32)[kd[k]], *c1[2:], Z, G, .05, .01)
         if final: a = np.asarray(Ao, np.float32)[..., None] * np.ones((1, 1, 1), np.float32); C = C * (1 - a * .93) + Co * .93
         C = C + G; C = s.smoke(C, Z, sh, t, q, cam, W, H, pl, s.v); return finish(C, sh, t, fmt, i, pl, (ray, dd, cam))
 
@@ -98,14 +99,15 @@ class Final(RC.Film):
         k, a = J; tj = t - sh.t0 - a; c = pose(JOLT[k] - 1e-4).p; w = float(ss(.2, 1.2, a)); c = c * (1 - w) + o.p * w + [0, 0, .4]; A = s.plate(fmt, i, k, W, H, ray) if a < S.GONE else None; B = s.plate(fmt, i, k + 1, W, H, ray) if a > .76 + S.WAIT else None; p = cam_(t + .25 / FPS)[0]
         nz = cv2.remap(np.pad(T, ((0, 1), (0, 1)), 'wrap').astype(np.float32), ((ray[..., 1] * 250 + ray[..., 2] * 330) % 512).astype(np.float32), ((ray[..., 0] * 330) % 512).astype(np.float32), cv2.INTER_LINEAR)
         def dist(Z, far=2600.): return np.linalg.norm(ry * np.minimum(Z, far)[..., None] + (p - c).astype(np.float32), axis=-1) * (.78 + .44 * nz)
-        dA, dB = dist(A[1]) if A else None, dist(B[1], 260.) if B else None; n = 8; out = 0; Zk = None
+        dA, dB = dist(A[1]) if A else None, dist(B[1], 260.) if B else None; n = 16; out = 0; Zk = None
         for j in range(n):
-            tt = t + (j + .5) / n * .5 / FPS; x = tt - sh.t0 - tj; cj = cam_(tt); jx, jy = (((j * 3) % 8) / 8 - .44, j / 8 - .44); r1 = 1.1 * math.exp(min(max(x - .02, 0) * S.WAVE, 30)); r2 = math.exp((x - 1.08 - S.WAIT) * 7.5) if x > 1.0 + S.WAIT else 0.0
+            tt = t + (j + .5) / n * .5 / FPS; x = tt - sh.t0 - tj; cj = cam_(tt); jx, jy = (((j * 7) % 16) / 16 - .47, j / 16 - .47); r1 = 1.1 * math.exp(min(max(x - .02, 0) * S.WAVE, 30)); r2 = math.exp((x - 1.08 - S.WAIT) * 7.5) if x > 1.0 + S.WAIT else 0.0
             if r2 < 3400: Z, C = s.wire(k, x * 1.08 / (1.08 + S.WAIT), (*cj, W / 2 + jx, H / 2 + jy), W, H, tt, pose(float(sh.q(min(tt - sh.t0, sh.dur)))).p)
             else: Z, C = B[1].copy(), B[0]
             edge = lambda d, r: (np.exp(-(np.log(np.maximum(d, .01) / r) / .085) ** 2) * .9)[..., None] * ICE
-            if A and r1 < 3200: m = dA > r1; Z = np.where(m, A[1], Z); C = np.where(m[..., None], A[0], C) + edge(dA, r1)
-            if B and r2 > 0: m = dB < r2; Z = np.where(m, B[1], Z); C = np.where(m[..., None], B[0], C) + (edge(dB, r2) if r2 < 3200 else 0)
+            soft = lambda d, r: cv2.GaussianBlur(ss(-.03, .03, np.log(np.maximum(d, .01) / r)).astype(np.float32), (0, 0), 1.3)
+            if A and r1 < 3200: m = soft(dA, r1); Z = np.where(m > .5, A[1], Z); m = m[..., None]; C = A[0] * m + C * (1 - m) + edge(dA, r1)
+            if B and r2 > 0: m = 1 - soft(dB, r2); Z = np.where(m > .5, B[1], Z); m = m[..., None]; C = B[0] * m + C * (1 - m) + (edge(dB, r2) if r2 < 3200 else 0)
             out = out + C / n; Zk = Z if j == n // 2 else Zk
         s.v = np.zeros((H, W), np.float32)
         for q in (A, B):
@@ -150,6 +152,7 @@ def finish(C, sh, t, fmt, i, pl, geo):
                 yy, xx = np.mgrid[0:h, 0:w]; g = np.exp(-np.hypot(xx - sx, yy - sy) / (.55 * w)); c = pl.scol / pl.scol.max(); C = C + cv2.resize((cv2.GaussianBlur(acc, (0, 0), 3) * g).astype(np.float32), (W, H))[..., None] * c.astype(np.float32) * .10 * k + cv2.resize((g ** 2.2).astype(np.float32), (W, H))[..., None] * c.astype(np.float32) * .08 * k
         Lm = C @ np.float32([.3, .5, .2]); b = cv2.resize(np.minimum(C * (np.clip(Lm - .95, 0, 12) / (Lm + 1e-4))[..., None], 12), (W // 4, H // 4), interpolation=cv2.INTER_AREA); g = sum(w * cv2.GaussianBlur(b, (0, 0), q) for q, w in ((4, .24), (15, .11), (45, .06))); st = cv2.GaussianBlur(np.maximum(b - 3.0, 0), (0, 0), sigmaX=69, sigmaY=1.1) * np.float32([.35, .55, 1.0]) * (.13 if sh.k.get('night') else .34); C = C + cv2.resize(g + st, (W, H)).astype(np.float32); x, y = np.meshgrid(np.linspace(-1, 1, W), np.linspace(-1, 1, H)); C = C * (1 - .32 * np.clip(x * x * .75 + y * y * .45, 0, 1) ** 1.3)[..., None].astype(np.float32)
         if sh.mode == "final": a = float(ss(sh.dur - .85, sh.dur - .10, tau)); C = C * (1 - a) + dark * a
+        if sh.mode == "take": C = C * float(1 - ss(sh.dur - .32, sh.dur - .04, tau))
         a = aces(np.maximum(C * 1.0, 0)).astype(np.float32)
         if sh.mode == "final" and tau > sh.dur - 1.1: a = gauge(a, S_GAUGE[fmt] * S.RAD / (76 * logo()["k"]), W / 2, H / 2 + S_GAUGE[fmt] * .85, float(ss(sh.dur - 1.1, sh.dur - .35, tau)))
     a = srgb(a).astype(np.float32)
