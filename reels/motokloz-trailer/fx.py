@@ -41,9 +41,13 @@ def build():
     for _ in range(90): spark(g("C", 8.6) + r.uniform(0, .04), c + N3(.2), vel(o) * r.uniform(.3, 1) + np.r_[r.normal(0, 3.5, 2), abs(r.normal(2, 4))], r.uniform(.8, 1.8), .5, 2)
     # 4 jet ski: the landing, the wake, the wall of water in the turn
     o = pose(g("D", S.TS)); c = o.p * [1, 1, 0] + [0, 0, LEGS[3].off[2]]; q0 = g("D", S.TS)
-    for _ in range(560): a = r.uniform(0, 6.28); k = r.uniform(3.5, 7.5); puff(q0 + r.uniform(0, .10), c + [np.cos(a) * .7, np.sin(a) * .9, 0], np.r_[vel(o)[:2] * .35 + k * np.array([np.cos(a), np.sin(a)]), r.uniform(4, 12.5)], r.uniform(.8, 1.9), .18, r.uniform(.6, 1.7), .50 * r.uniform(.5, 1.2), FOAM, 9.0, .6)
-    for _ in range(150): puff(q0 + r.uniform(.02, .2), c + N3(.5) * [1, 1, 0], np.r_[vel(o)[:2] * .3 + r.normal(0, 1.6, 2), r.uniform(7, 15)], r.uniform(1.0, 2.1), .2, r.uniform(.8, 2.2), .36, FOAM, 8.0, .6)
-    for _ in range(700): a = r.uniform(0, 6.28); k = r.uniform(3, 11); spark(q0 + r.uniform(0, .1), c, np.r_[vel(o)[:2] * .4 + k * np.array([np.cos(a), np.sin(a)]), r.uniform(4, 14)], r.uniform(.8, 2.0), .8, 1)
+    r_ = np.random.default_rng(8)      # the splash: separate jets that hang together as they rise and curl out, then a tall back-jet, then mist
+    def jet(q, at, v, n, life, size, alpha):
+        for f in np.linspace(.22, 1, n): puff(q + r_.uniform(0, .015), at + r_.normal(0, .05, 3) * [1, 1, 0], v * f + r_.normal(0, .22, 3), life * r_.uniform(.75, 1.15), size * r_.uniform(.8, 1.2), size * r_.uniform(2.0, 3.6), alpha * r_.uniform(.7, 1.1), FOAM, 9.8, .35)
+    for n in range(74): a = n / 74 * 6.283 + r_.normal(0, .05); k = r_.uniform(3.2, 7.2); jet(q0 + r_.uniform(0, .05), c + [np.cos(a) * .6, np.sin(a) * 1.1, 0], np.r_[vel(o)[:2] * .30 + k * np.array([np.cos(a), np.sin(a)]), r_.uniform(7.5, 15.5) * (1.25 if n % 7 == 0 else 1)], 20, r_.uniform(1.1, 1.9), .085, .74)
+    for n in range(16): jet(q0 + r_.uniform(.03, .14), c + r_.normal(0, .35, 3) * [1, 1, 0], np.r_[vel(o)[:2] * .22 + r_.normal(0, 1.3, 2), r_.uniform(12, 18.5)], 24, r_.uniform(1.5, 2.3), .10, .70)
+    for _ in range(170): a = r_.uniform(0, 6.28); k = r_.uniform(2, 8); puff(q0 + r_.uniform(0, .12), c, np.r_[vel(o)[:2] * .3 + k * np.array([np.cos(a), np.sin(a)]), r_.uniform(2, 9)], r_.uniform(.7, 1.6), .2, r_.uniform(.8, 1.7), .17, FOAM, 8.0, .6)
+    for _ in range(1500): a = r_.uniform(0, 6.28); k = r_.uniform(2, 12); spark(q0 + r_.uniform(0, .1), c, np.r_[vel(o)[:2] * .4 + k * np.array([np.cos(a), np.sin(a)]), r_.uniform(5, 18)], r_.uniform(.8, 2.3), 1.3, 1)
     for q in np.arange(g("D", S.TS + .25), g("D", 9.9), 1 / 120):
         o = pose(q); s = q - LEGS[3].g0; h = o.R @ [0, 1, 0]; k = min(1, o.v / 21) * ss(S.TS + .2, S.TS + .7, s); w = vel(pose(q + .05)) - vel(pose(q - .05)); w = -w / (np.linalg.norm(w) + 1e-6); turn = float(np.clip(abs(o.sl) * 2.2, 0, 1)); puff(q, o.p - h * 1.5 + N3(.1) + [0, 0, .1], vel(o) * .30 - h * 3 + N3(.5) + [0, 0, r.uniform(2.5, 6.5) * k], r.uniform(.5, 1.1), .12, r.uniform(.35, .85), .36 * k, FOAM, 7.5, .7)
         for z in (-1, 1): d = (o.R @ [1, 0, 0]) * z; puff(q, o.p + h * r.uniform(-.2, .8) + d * .5, vel(o) * .45 + d * r.uniform(1.5, 3.5) + [0, 0, r.uniform(.5, 1.8)], r.uniform(.3, .7), .08, r.uniform(.25, .6), .32 * k, FOAM, 6.0, .7)
