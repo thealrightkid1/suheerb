@@ -1,0 +1,6 @@
+__pycache__/
+*.npz
+*.exr
+*.mp4
+*.wav
+logo_big.png
