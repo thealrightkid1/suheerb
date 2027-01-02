@@ -99,7 +99,10 @@ class Final(RC.Film):
         k, a = J; tj = t - sh.t0 - a; c = pose(JOLT[k] - 1e-4).p; w = float(ss(.2, 1.2, a)); c = c * (1 - w) + o.p * w + [0, 0, .4]; A = s.plate(fmt, i, k, W, H, ray) if a < S.GONE else None; B = s.plate(fmt, i, k + 1, W, H, ray) if a > .76 + S.WAIT else None; p = cam_(t + .25 / FPS)[0]
         nz = cv2.remap(np.pad(T, ((0, 1), (0, 1)), 'wrap').astype(np.float32), ((ray[..., 1] * 250 + ray[..., 2] * 330) % 512).astype(np.float32), ((ray[..., 0] * 330) % 512).astype(np.float32), cv2.INTER_LINEAR)
         def dist(Z, far=2600.): return np.linalg.norm(ry * np.minimum(Z, far)[..., None] + (p - c).astype(np.float32), axis=-1) * (.78 + .44 * nz)
-        dA, dB = dist(A[1]) if A else None, dist(B[1], 260.) if B else None; n = 16; out = 0; Zk = None
+        dA, dB = dist(A[1], 240.) if A else None, dist(B[1], 260.) if B else None
+        if A:      # the sky goes too: the wave climbs it from the horizon up, in about a quarter of a second, instead of all at once
+            up = np.clip(ray[..., 2] / np.linalg.norm(ray, axis=-1), 0, 1); dA = np.where(A[1] > 2500, np.exp(math.log(70) + (math.log(2200) - math.log(70)) * np.clip(up / max(float(up.max()), .05), 0, 1) ** .8) * (.55 + .9 * nz), dA).astype(np.float32)
+        n = 16; out = 0; Zk = None
         for j in range(n):
             tt = t + (j + .5) / n * .5 / FPS; x = tt - sh.t0 - tj; cj = cam_(tt); jx, jy = (((j * 7) % 16) / 16 - .47, j / 16 - .47); r1 = 1.1 * math.exp(min(max(x - .02, 0) * S.WAVE, 30)); r2 = math.exp((x - 1.08 - S.WAIT) * 7.5) if x > 1.0 + S.WAIT else 0.0
             if r2 < 3400: Z, C = s.wire(k, x * 1.08 / (1.08 + S.WAIT), (*cj, W / 2 + jx, H / 2 + jy), W, H, tt, pose(float(sh.q(min(tt - sh.t0, sh.dur)))).p)
