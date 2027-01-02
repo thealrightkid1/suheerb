@@ -2,7 +2,7 @@
 import sys, os
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [HERE, os.path.join(HERE, "..", "motokloz-next-ride"), os.path.join(HERE, "..", "motokloz-road")]
 import bpy, numpy as np, importlib
-SKIP = ("sidelogo", "logo", "decal", "ground", "sky"); MODS = dict(bike="bike", car="car", sled="sled", ski="ski", truck="truck", rv="rv", boat="boat")
+SKIP = ("sidelogo", "logo", "decal", "ground", "sky"); MODS = dict(bike="bike", car="car", sled="sled", ski="jetski", truck="truck", rv="rv", boat="boat")
 
 
 def look(m):
@@ -15,7 +15,12 @@ def look(m):
 
 
 for name in sys.argv[2:]:
-    bpy.ops.wm.read_factory_settings(use_empty=True); m = importlib.import_module(MODS[name]); r = m.build(); wheels = r[2] if isinstance(r[2], list) else []; bpy.context.view_layer.update(); dg = bpy.context.evaluated_depsgraph_get(); T, C, G = [], [], []; piv = [list(w.matrix_world.translation) for w in wheels]
+    bpy.ops.wm.read_factory_settings(use_empty=True); m = importlib.import_module(MODS[name]); r = m.build(); wheels = r[2] if isinstance(r[2], list) else []; bpy.context.view_layer.update()
+    r[0]["role"] = "root"; r[1]["role"] = "body"     # the full model, for the ray-traced scenes
+    for i, w in enumerate(wheels): w["role"] = f"wheel{i}"
+    for o in list(bpy.data.objects):
+        if o.name not in bpy.context.scene.objects: bpy.data.objects.remove(o)
+    bpy.ops.wm.save_as_mainfile(filepath=f"{sys.argv[1]}/{name}.blend", compress=False); dg = bpy.context.evaluated_depsgraph_get(); T, C, G = [], [], []; piv = [list(w.matrix_world.translation) for w in wheels]
     def group(o):
         while o: 
             if o in wheels: return wheels.index(o) + 1

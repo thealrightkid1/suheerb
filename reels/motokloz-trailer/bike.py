@@ -2,6 +2,7 @@
 import os, sys, math
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [os.path.join(HERE, "..", "motokloz-next-ride"), os.path.join(HERE, "..", "motokloz-road")]
 from ski import *
+from rider import rider, skin_logo, decal, livery
 RA, FA, WR = .33, 1.76, .322
 
 
@@ -15,19 +16,8 @@ def wheel(name, y, w, root, M):
     return e
 
 
-def rider(R, pose, M, vestm, suitm):
-    """pose: joints for one side; mirrored. Returns nothing, builds skin-like suit, vest, helmet, boots and gloves"""
-    J = {k: (lambda s, v=v: np.array([s * v[0], v[1], v[2]])) for k, v in pose.items()}; hp, kn, ft, sh, el, ha = (J[k] for k in ("hip", "knee", "foot", "shoulder", "elbow", "hand")); hc = np.array(pose["head"]); mh, ms = (hp(1) + hp(-1)) / 2, (sh(1) + sh(-1)) / 2; b = ms - mh; neck = ms + b * .08
-    lim = [(1, kn), (1, ft)]; f = lambda Q: su([cap(Q, mh, mh + b * .85, .128, .138)] + [g for s in (-1, 1) for g in (cap(Q, hp(s), kn(s), .092, .068), cap(Q, kn(s), ft(s), .062, .043), cap(Q, sh(s), el(s), .062, .047), cap(Q, el(s), ha(s), .046, .032))] + [cap(Q, neck, hc - (hc - neck) * .3, .058, .055)], .045)
-    P = np.array([hp(1), kn(1), ft(1), sh(1), el(1), ha(1), hp(-1), kn(-1), ft(-1), sh(-1), el(-1), ha(-1)]); blob("suit", f, P.min(0) - .2, P.max(0) + .2, suitm, .0125, R); d = b / np.linalg.norm(b)
-    blob("vest", lambda Q: np.maximum(su([cap(Q, mh + b * .25, mh + b * .88, .158, .170), cap(Q, ms + [-.10, 0, 0], ms + [.10, 0, 0], .128)], .06), -((Q - mh) @ d - .07)), np.minimum(mh, ms) - .32, np.maximum(mh, ms) + .32, vestm, .0125, R)
-    el3 = lambda Q, a: np.linalg.norm((Q - hc) / np.array(a), axis=-1) * .13 - .13; lo, hi = hc - .24, hc + .24; white = M["white"]; blob("helmet", lambda Q: su([el3(Q, (.128, .158, .138)), cap(Q, hc + [-.03, .09, -.07], hc + [.03, .09, -.07], .062)], .05), lo, hi, white, .010, R)
-    blob("visor", lambda Q: np.maximum(el3(Q, (.133, .165, .141)), np.maximum(np.abs(Q[..., 2] - hc[2] - .005) - .045, -(Q[..., 1] - hc[1] - .03))), lo, hi, M["gloss"], .008, R); blob("stripe", lambda Q: np.maximum(el3(Q, (.131, .161, .141)), np.maximum(np.abs(Q[..., 0]) - .022, -(Q[..., 2] - hc[2] - .05))), lo, hi, vestm, .008, R)
-    for s in (-1, 1): a = ft(s); blob("boot", lambda Q, a=a: cap(Q, a + [0, -.06, -.02], a + [0, .13, -.03], .048, .040), a - [.1, .17, .12], a + [.1, .24, .1], M["black"], .011, R); h = ha(s); blob("glove", lambda Q, h=h, s=s: cap(Q, h + [-s * .03, 0, 0], h + [s * .05, -.01, 0], .037), h - .13, h + .13, M["black"], .011, R)
-
-
 def build():
-    M = materials(); M["orim"] = Mat("orim", color=(.90, .21, .002), rough=.3, metal=.3, coat=.6).m; M["alu"] = Mat("alu", color=(.34, .34, .35), rough=.38, metal=1).m; suit = Mat("suit", color=(.016, .017, .020), rough=.55).m; vest = Mat("jacket", color=(.90, .21, .002), rough=.5).m
+    M = materials(); M["orim"] = Mat("orim", color=(.90, .21, .002), rough=.3, metal=.3, coat=.6).m; M["alu"] = Mat("alu", color=(.34, .34, .35), rough=.38, metal=1).m
     root = empty("bike"); B = empty("bikebody", root); P = dict(parent=B); wr, wf = wheel("wr", RA, .19, root, M), wheel("wf", FA, .125, root, M)
     for s in (-1, 1):
         tube("swing", [(s * .125, RA, WR), (s * .12, .60, .40), (s * .10, .88, .46)], [.024, .030, .034], M["alu"], 12, B); tube("frame", [(s * .035, 1.43, .95), (s * .15, 1.22, .80), (s * .15, 1.0, .68), (s * .12, .86, .47)], [.030, .036, .036, .030], M["orim"], 12, B); tube("sub", [(s * .12, .92, .72), (s * .08, .42, .90)], .014, M["black"], 8, B)
@@ -42,11 +32,13 @@ def build():
     sm(lambda Q: su([cap(Q, (0, .58, .885), (0, .20, 1.0), .088, .026), cap(Q, (-.06, .5, .88), (-.02, .2, .985), .05, .02), cap(Q, (.06, .5, .88), (.02, .2, .985), .05, .02)], .04), (-.2, .10, .72), (.2, .74, 1.10), M["paint"])
     sm(lambda Q: np.maximum(su([sq(Q, (0, 1.58, .92), (.125, .15, .13), 2.2), sq(Q, (0, 1.50, 1.03), (.10, .10, .09), 2.1)], .06), Q[..., 1] * .5 - Q[..., 2] * .2 - .665), (-.2, 1.36, .74), (.2, 1.80, 1.18), M["paint"]); sm(lambda Q: np.maximum(sq(Q, (0, 1.55, 1.07), (.095, .11, .12), 2.1), 1.07 - Q[..., 2]), (-.15, 1.40, 1.0), (.15, 1.70, 1.22), M["tint"])
     hl = Mat("hl2", color=(1, 1, 1), emit=(1, .95, .86), power=26).m; rbox("lamp", (.13, .02, .05), (0, 1.715, .905), hl, .009, rot=(math.radians(-18), 0, 0), **P); rbox("drl", (.17, .015, .010), (0, 1.700, .95), hl, .003, rot=(math.radians(-18), 0, 0), **P); rbox("tail", (.11, .012, .022), (0, .165, .995), M["bar"], .004, **P)
-    for s in (-1, 1): sm(lambda Q, s=s: np.maximum(np.maximum(sq(Q, (s * .17, 1.34, .74), (.055, .22, .20), 2.3), (.60 - Q[..., 2]) * .8 - (1.36 - Q[..., 1]) * .55), sq(Q, (s * .2, 1.34, .74), (.10, .24, .22), 2.3)), (s * .17 - .1, 1.08, .48), (s * .17 + .1, 1.62, .98), M["paint"])
+    def shroud(Q, s): return np.maximum(np.maximum(sq(Q, (s * .17, 1.34, .74), (.055, .22, .20), 2.3), (.60 - Q[..., 2]) * .8 - (1.36 - Q[..., 1]) * .55), sq(Q, (s * .2, 1.34, .74), (.10, .24, .22), 2.3))
+    lv = livery("shroud", (.93, .215, .002), (.010, .010, .011))
+    for s in (-1, 1): o = blob("shroud", lambda Q: shroud(Q, s), (s * .17 - .1, 1.08, .48), (s * .17 + .1, 1.62, .98), lv, .010, B); v = np.empty(3 * len(o.data.vertices), np.float32); o.data.vertices.foreach_get("co", v); v = v.reshape(-1, 3); o.data.attributes.new("f", "FLOAT", "POINT").data.foreach_set("value", .050 - np.abs(v[:, 2] - .735 - .22 * (v[:, 1] - 1.34)))
     th = np.linspace(.35, 2.2, 26); u = np.linspace(-1, 1, 7); A, U = np.meshgrid(th, u, indexing="ij"); rr = .352 - .028 * U ** 2; mesh("fender", np.stack([.072 * U, FA - rr * np.cos(A), WR + rr * np.sin(A)], -1).reshape(-1, 3), grid(26, 7), M["paint"], parent=B)
-    for s in (-1, 1): l = plane_logo(.27, (s * .2310, 1.34, .735), (math.pi / 2, 0, s * math.pi / 2)); l.parent = B
+    for s in (-1, 1): skin_logo(lambda Q, s=s: shroud(Q, s), (s * .34, 1.345, .736), (0, s, .22 * s), (0, -.22, 1), (-s, 0, 0), .33, B)
     rbox("plate", (.20, .006, .11), (0, .10, .74), Mat("bplate", color=(.012, .012, .013), rough=.3).m, .004, rot=(math.radians(-15), 0, 0), **P); l = plane_logo(.18, (0, .0955, .74), (math.pi / 2 - math.radians(15), 0, 0)); l.parent = B; rbox("plarm", (.03, .25, .02), (0, .23, .84), M["black"], .005, rot=(math.radians(28), 0, 0), **P)
-    R = empty("rider", B); rider(R, dict(hip=(.10, .70, 1.01), knee=(.225, 1.10, .83), foot=(.20, .80, .46), shoulder=(.18, 1.05, 1.385), elbow=(.335, 1.16, 1.15), hand=(.315, 1.355, 1.065), head=(0, 1.22, 1.575)), M, vest, suit)
+    R = empty("rider", B); rider(R, dict(hip=(.10, .655, 1.01), knee=(.285, 1.03, .845), foot=(.20, .80, .46), shoulder=(.18, 1.05, 1.385), elbow=(.335, 1.16, 1.15), hand=(.315, 1.355, 1.065), head=(0, 1.24, 1.60)), M)
     return root, B, [wr, wf], M
 
 
