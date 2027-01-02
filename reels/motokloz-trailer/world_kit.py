@@ -172,7 +172,7 @@ class Loc:
     def update(s, i, q, eye, car, sh, t):
         for v in s.now: v.outputs[0].default_value = q
         if s.k == 3: s.lakefield(q, eye, car)
-        if s.k in (3, 4): s.spray(q)
+        if s.k in (3, 4): s.spray(q, eye)
         if s.k == 0:
             if sh.k.get("night"):
                 tau = t - sh.t0; on = float(ss(.92, .96, tau) * (1 - .55 * (ss(1.0, 1.03, tau) - ss(1.06, 1.09, tau)))); s.bg.inputs[1].default_value = .030; s.lamp.energy, s.lamp.color = .22, (.42, .60, 1.0)
@@ -194,9 +194,9 @@ class Loc:
             dz = on * (-.26 * np.exp(-a * 2.2) * np.exp(-(d / .55) ** 2) + .22 * g * np.exp(-((d - arm) / (.26 + .5 * a)) ** 2) + .14 * np.exp(-a * 1.1) * np.exp(-(d / (.4 + .5 * a)) ** 2) * ss(.15, .5, a) * (1 + 1.3 * j_) + .07 * j_ * np.exp(-a * .8) * (d < arm + .4)); ff = on * np.maximum((1 - ss(arm * .55, arm * 1.06, d + .55 * j_)) * (.42 + .58 * np.exp(-a * 1.3)), .9 * np.exp(-((d - arm - .1 * j_) / (.16 + .28 * a)) ** 2) * np.exp(-a * .55))
             b = u - S.TS; o = [L.x[i[0]], L.y[i[0]]]; R = np.hypot(x - o[0], (y - o[1] - 1.5 * (1 - np.exp(-2 * b))) * .9); R0 = .6 + 6.5 * (1 - np.exp(-1.5 * b)); dz = dz + .42 * np.exp(-2.1 * b) * ss(0, .06, b) * np.exp(-((R - R0) / (.35 + .5 * b)) ** 2) * (1 + .5 * j_) - .55 * np.exp(-5 * b) * ss(0, .05, b) * np.exp(-(R / (R0 * .7)) ** 2); ff = np.maximum(ff, (1 - ss(R0 * .75, R0 * 1.12, R + 1.0 * j_)) * (.40 + .6 * np.exp(-1.0 * b)) * ss(0, .05, b)); z[near] += dz; fo[near] = np.clip(ff, 0, 1)
         s.swap("near", mesh("near", np.stack([X, Y, z], -1).reshape(-1, 3), grid(*X.shape), s.wm, attr={"foam": fo.ravel(), "far": ss(.15, 1.5, D).ravel()}))
-    def spray(s, q):
+    def spray(s, q, eye):
         if not hasattr(s, "W"): s.W = drops(); m = Mat("spray", color=(.93, .95, .97), rough=.35, spec=.5); m.t.links.new(m.node("ShaderNodeMixShader", i0=.55, i1=m.b.outputs[0], i2=m.node("ShaderNodeBsdfTranslucent", Color=(.95, .97, 1.0))), m.out.inputs[0]); s.dm = m.m
-        b, p, v, k, z = s.W; a = (q - b); u = (a > 0) & (a < 3.5); a = a[u]; K = k[u]; e = (1 - np.exp(-K * a)) / K; P = p[u] + v[u] * e[:, None]; P[:, 2] -= 9.81 / K * (a - e); V = v[u] * np.exp(-K * a)[:, None]; V[:, 2] -= 9.81 * e; ok = P[:, 2] > LEGS[3].off[2] - .02; P, V, z = P[ok], V[ok], z[u][ok]; s.swap("drops", None)
+        b, p, v, k, z = s.W; a = (q - b); u = (a > 0) & (a < 3.5); a = a[u]; K = k[u]; e = (1 - np.exp(-K * a)) / K; P = p[u] + v[u] * e[:, None]; P[:, 2] -= 9.81 / K * (a - e); V = v[u] * np.exp(-K * a)[:, None]; V[:, 2] -= 9.81 * e; ok = P[:, 2] > LEGS[3].off[2] - .02; P, V, z = P[ok], V[ok], z[u][ok]; dq = np.linalg.norm(to_local(s.L, P) - eye, axis=1); ok = dq > 1.8; P, V, z = P[ok], V[ok], np.minimum(z[ok], .0032 * dq[ok]); s.swap("drops", None)
         if len(P) < 5: return
         P = to_local(s.L, P); V = V @ Rz(s.L.ang) * .6; pc = bpy.data.pointclouds.new("drops"); pc.resize(len(P)); pc.attributes["position"].data.foreach_set("vector", P.astype(np.float32).ravel()); A = pc.attributes.get("radius") or pc.attributes.new("radius", "FLOAT", "POINT"); A.data.foreach_set("value", z.astype(np.float32)); A = pc.attributes.new("velocity", "FLOAT_VECTOR", "POINT"); A.data.foreach_set("vector", V.astype(np.float32).ravel()); pc.materials.append(s.dm); o = bpy.data.objects.new("drops", pc); bpy.context.scene.collection.objects.link(o); s.swap("drops", o)
 
