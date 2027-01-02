@@ -117,12 +117,14 @@ class Final(RC.Film):
         if not len(p) or night: return C
         Q = cs(p.astype(np.float32), cam); d = Q[:, 2]; a = a * (.07 + .35 * ss(1.8, 4.2, np.linalg.norm(p - pose(q).p, axis=1))) * np.where(d < np.linalg.norm(pose(q).p - cam[0]), .35, 1) if pl.kind == 'ski' else a * np.where(d < np.linalg.norm(pose(q).p - cam[0]) + 1, .45, .85) if pl.kind == 'car' else a * np.where(d < np.linalg.norm(pose(q).p - cam[0]) + .8, .45, .9) if pl.kind == 'truck' else a; f = cam[2] / 2; w, h = W // 2, H // 2; x, y = w / 2 + f * Q[:, 0] / d, h / 2 - f * Q[:, 1] / d; rr = f * r / np.maximum(d, .05); big = rr > 330; rr = np.minimum(rr, 330); ok = (d > .35) & (x > -rr) & (x < w + rr) & (y > -rr) & (y < h + rr); a = a * wirefade(sh, t) * ss(.3, 1.6, d) * np.where(big, .5, 1); u = np.nonzero(ok)[0][np.argsort(-d[ok])]
         if not len(u): return C
-        sv = pl.sun @ cam[1]; n = math.hypot(sv[0], sv[1]) + 1e-6; fwd = max(0., -sv[2]); hi = pl.hi * (1 + .9 * fwd ** 3); z2 = cv2.resize(Z, (w, h), interpolation=cv2.INTER_NEAREST); v2 = cv2.resize(veh, (w, h), interpolation=cv2.INTER_AREA); out = 0; has = v2.max() > .6
+        sv = pl.sun @ cam[1]; n = math.hypot(sv[0], sv[1]) + 1e-6; fwd = max(0., -sv[2]); hi = pl.hi * (1 + .9 * fwd ** 3); z2 = cv2.resize(Z, (w, h), interpolation=cv2.INTER_NEAREST); v2 = cv2.resize(veh, (w, h), interpolation=cv2.INTER_AREA); out = 0; has = v2.max() > .6; fg = None
+        if sh.name.startswith('Two wheels') and pl.kind == 'truck': fg = (z2 < .9 * np.linalg.norm(pose(q).p - cam[0])) & (v2 < .05); fg = cv2.morphologyEx(fg.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8)) > 0; fs = cv2.resize(cv2.GaussianBlur(fg.astype(np.float32), (0, 0), 7), (W, H), interpolation=cv2.INTER_LINEAR)[..., None]      # blurred grass in front of the dust
         for on in ((False, True) if has else (False,)):
             zz = z2; bad = (v2 < .85) if on else (cv2.dilate(v2, np.ones((5, 5), np.uint8)) > .05)
-            if has and (~bad).any(): k = ndimage.distance_transform_edt(bad, return_distances=False, return_indices=True); zz = z2[k[0], k[1]]
+            if fg is not None and not on: bad = bad | (cv2.dilate(fg.astype(np.uint8), np.ones((25, 25), np.uint8)) > 0)
+            if (has or fg is not None) and (~bad).any(): k = ndimage.distance_transform_edt(bad, return_distances=False, return_indices=True); zz = z2[k[0], k[1]]
             if not on: zz = np.exp(cv2.GaussianBlur(np.log(np.clip(zz, .05, 3e4)), (0, 0), 2.0)).astype(np.float32)
-            I = np.zeros((h, w, 4), np.float32); I[..., 3] = 1; puffs(x[u], y[u], d[u], rr[u], a[u], col[u] * pl.lo, col[u] * hi, np.maximum(r[u] * .9, .25), an[u], s.sp, zz, I, sv[0] / n * min(1, n * 1.4), sv[1] / n * min(1, n * 1.4)); I = cv2.resize(I, (W, H), interpolation=cv2.INTER_LINEAR); out = out + I * ((veh if on else 1 - veh)[..., None] if has else 1)
+            I = np.zeros((h, w, 4), np.float32); I[..., 3] = 1; puffs(x[u], y[u], d[u], rr[u], a[u], col[u] * pl.lo, col[u] * hi, np.maximum(r[u] * .9, .25), an[u], s.sp, zz, I, sv[0] / n * min(1, n * 1.4), sv[1] / n * min(1, n * 1.4)); I = cv2.resize(I, (W, H), interpolation=cv2.INTER_LINEAR); I = I if fg is None else I * (1 - fs) + np.float32([0, 0, 0, 1]) * fs; out = out + I * ((veh if on else 1 - veh)[..., None] if has else 1)
         I = out; return C * I[..., 3:] + I[..., :3]
 
 
