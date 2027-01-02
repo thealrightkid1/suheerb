@@ -5,7 +5,7 @@ One multilayer EXR per frame: picture, distance, and how much of each pixel is v
 """
 import sys, os, math, time
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [HERE, os.path.join(HERE, "..", "motokloz-next-ride"), os.path.join(HERE, "..", "motokloz-road")]
-import bpy, numpy as np, story as S, sets, scene as RS, spray as SP, world_kit as WK
+import bpy, numpy as np, story as S, sets, scene as RS, spray as SP, world_kit as WK, driver
 from mathutils import Matrix, Vector as Vec, Quaternion
 from scipy.spatial import cKDTree
 from kit import *
@@ -22,10 +22,10 @@ def plates(fmt, k):
     for i in range(S.NF):
         t = i / FPS; sh = S.shot_at(t)
         if sh.card: continue
-        q = float(sh.q(t - sh.t0)); J = next(((j, t - sh.t0 - tj) for j, tj in sh.jolt if j < 5), None)
-        if J and J[1] > 0:
-            if J[0] == k and J[1] < .88: o.append((i, "leave" if J[1] < .52 else "empty", J[1]))
-            if J[0] + 1 == k and J[1] > .76: o.append((i, "arrive" if J[1] < 1.9 else "whole", J[1]))
+        q = float(sh.q(t - sh.t0)); J = S.jolt_at(sh, t - sh.t0); w = S.WAIT
+        if J:
+            if J[0] == k and J[1] < S.GONE: o.append((i, "whole" if J[1] < w else "leave" if J[1] < .52 + w else "empty", J[1]))
+            if J[0] + 1 == k and J[1] > .76 + w: o.append((i, "arrive" if J[1] < 1.9 + w else "whole", J[1]))
         elif S.leg_at(q) == k: o.append((i, "whole", 0.))
     return o
 
@@ -33,11 +33,16 @@ def plates(fmt, k):
 
 # ------------------------------------------------------------------ vehicles
 class Cast:
-    """one finished model, driven by the story; can dissolve from the point of impact"""
+    """one finished model and its rider, driven by the story; can dissolve from the point of impact"""
     def __init__(s, d, kind):
-        with bpy.data.libraries.load(f"{d}/{kind}.blend") as (a, b): b.objects = a.objects
-        obs = [o for o in b.objects if o]; [bpy.context.scene.collection.objects.link(o) for o in obs]; role = {o["role"]: o for o in obs if "role" in o}; s.kind, s.obs, s.root, s.body = kind, obs, role["root"], role["body"]; s.wh = [role[f"wheel{i}"] for i in range(sum(n.startswith("wheel") for n in role))]; s.root.matrix_world = Matrix(); bpy.context.view_layer.update(); s.b0 = s.body.matrix_local.copy(); s.w0 = [w.matrix_local.copy() for w in s.wh]
-        for o in [s.root, s.body, *s.wh]: o.rotation_mode = "QUATERNION"
+        def fetch(n):
+            with bpy.data.libraries.load(f"{d}/{n}.blend") as (a, b): b.objects = a.objects
+            o = [o for o in b.objects if o]; [bpy.context.scene.collection.objects.link(x) for x in o]; return o
+        obs = fetch(kind); role = {o["role"]: o for o in obs if "role" in o}; s.kind, s.root, s.body = kind, role["root"], role["body"]; pick = lambda n: [role[f"{n}{i}"] for i in range(sum(k.startswith(n) for k in role))]; s.wh, s.hub, s.steer = pick("wheel"), pick("hub"), role.get("steer"); s.root.matrix_world = Matrix(); bpy.context.view_layer.update(); s.rider = None
+        if kind in driver.RIDE: new = fetch("rider"); rr = next(o for o in new if o.get("role") == "root"); s.rider = driver.Rider(next(o for o in new if o.get("role") == "rider")); rr.parent = s.root; rr.matrix_parent_inverse = Matrix(); rr.matrix_basis = Matrix(); obs += new
+        s.obs = obs; bpy.context.view_layer.update(); s.move = [s.root, s.body, *s.wh, *s.hub, *([s.steer] if s.steer else [])]; s.m0 = {o: o.matrix_local.copy() for o in s.move}; s.feel = {}; s.ax = None
+        if s.steer: m = s.root.matrix_world.inverted() @ s.steer.matrix_world; s.ax = np.array(m.translation), np.array(m.to_3x3().col[2].normalized())
+        for o in s.move: o.rotation_mode = "QUATERNION"
         z = np.load(f"{d}/{kind}.npz"); m = z["tri"].mean(1) - [0, MID[kind], 0]; s.hm = float(np.linalg.norm(m - HIT[kind], axis=1).max()); s.mats = []; s.shown = True
         for M in {m for o in obs if o.type == "MESH" for m in o.data.materials if m}: s.wire(M)
         s.state(99.)
@@ -56,16 +61,35 @@ class Cast:
             if not whole: v.outputs[0].default_value = u; w.outputs[0].default_value = way
     def show(s, on):
         if on != s.shown: [setattr(o, "hide_render", not on) for o in s.obs]; s.shown = on
-    def drive(s, L, P, f, extra=0.0):
+    def turn(s, o):
+        """how far the bars or front wheels are turned into the slide"""
+        k = s.kind; f = s.feel.get(id(o.L)) if getattr(o, "L", None) is not None else None; c = .28 * f.at(o.s)["turn"] * max(0., 1 - o.v / 30) if f else 0.; return float(np.clip(-o.sl * (.72 if s.steer else .55) + c, -.5, .5))
+    def drive(s, L, P, f, extra=0.0, eye=None, glance=0.0):
         """P: poses at three instants inside the exposure, keyed at f, f+.25, f+.5"""
-        for o in [s.root, s.body, *s.wh]: o.animation_data_clear()
+        for o in s.move: o.animation_data_clear()
+        if s.rider: s.rider.arm.animation_data_clear()
         prev = {}
         def put(o, M, t): l, q, c = M.decompose(); q = q if o not in prev or prev[o].dot(q) >= 0 else -q; prev[o] = q; o.location, o.rotation_quaternion, o.scale = l, q, c; o.keyframe_insert("location", frame=t); o.keyframe_insert("rotation_quaternion", frame=t)
-        a0 = P[0].dist + extra; y = Matrix.Translation((0, -MID[s.kind], 0)); c = Vec((0, MID[s.kind], .35))
+        a0 = P[0].dist + extra; y = Matrix.Translation((0, -MID[s.kind], 0)); c = Vec((0, MID[s.kind], .35)); m0 = s.m0
         for j, o in enumerate(P):
-            t = f + .25 * j; R = Rz(-L.ang) @ o.R; p = to_local(L, o.p); put(s.root, Matrix.Translation(Vec(p)) @ Matrix(R.tolist()).to_4x4() @ y, t); B = Matrix(S.rot(*o.sway, 0).tolist()).to_4x4(); put(s.body, Matrix.Translation(c) @ B @ Matrix.Translation(-c) @ s.b0, t)
-            for w, m0 in zip(s.wh, s.w0):
-                g = m0.translation; a = -(a0 + (o.dist - P[0].dist if abs(o.dist - P[0].dist) < 3 else P[0].v * .0104 * j)) / S.WHEEL[s.kind]; st = float(np.clip(-o.sl * .55, -.5, .5)) if g.y > MID[s.kind] and s.kind != "bike" else 0; W = Matrix((Rz(st) @ S.rot(math.fmod(a, 2 * math.pi), 0, 0)).tolist()).to_4x4(); put(w, Matrix.Translation(g) @ W @ Matrix.Translation(-g) @ m0, t)
+            lg = getattr(o, "L", None)
+            if lg is not None and id(lg) not in s.feel: s.feel[id(lg)] = driver.Feel(lg, S.DS)
+            t = f + .25 * j; R = Rz(-L.ang) @ o.R; p = to_local(L, o.p); put(s.root, Matrix.Translation(Vec(p)) @ Matrix(R.tolist()).to_4x4() @ y, t); B = Matrix(S.rot(*o.sway, 0).tolist()).to_4x4(); put(s.body, Matrix.Translation(c) @ B @ Matrix.Translation(-c) @ m0[s.body], t); st = s.turn(o)
+            if s.steer: put(s.steer, m0[s.steer] @ Matrix.Rotation(st, 4, "Z"), t); g, a = s.ax; G4 = Matrix.Translation(Vec(g)) @ Matrix.Rotation(st, 4, Vec(a)) @ Matrix.Translation(-Vec(g))
+            a = -(a0 + (o.dist - P[0].dist if abs(o.dist - P[0].dist) < 3 else P[0].v * .5 / FPS * .5 * j)) / S.WHEEL.get(s.kind, 1)
+            for w in s.wh:
+                g = m0[w].translation; spin = Matrix.Translation(g) @ Matrix(S.rot(math.fmod(a, 2 * math.pi), 0, 0).tolist()).to_4x4() @ Matrix.Translation(-g); front = g.y > MID[s.kind]; W = (G4 if s.steer else Matrix.Translation(g) @ Matrix.Rotation(st, 4, "Z") @ Matrix.Translation(-g)) if front else Matrix(); put(w, W @ spin @ m0[w], t)
+            for w in s.hub: g = m0[w].translation; put(w, Matrix.Translation(g) @ Matrix.Rotation(st if g.y > MID[s.kind] else 0, 4, "Z") @ Matrix.Translation(-g) @ m0[w], t)
+            if s.rider: q = s.feel[id(lg)].at(o.s) if lg is not None else dict.fromkeys(("acc", "brk", "R", "Rl", "P", "Pl", "turn", "sl", "jig", "drop"), 0.); v = o.R.T @ (eye - o.p) if eye is not None else None; s.rider.put(s.rider.solve(**driver.alive(s.kind, q, st, s.ax, (glance, math.atan2(-v[0], v[1]), math.atan2(1.45 - v[2], math.hypot(v[0], v[1]))) if glance > 0 else None)), frame=t)
+
+
+def fill(C, K, L, o, eye):
+    """a large soft light carried beside the camera, falling on the vehicles alone, as on a car-commercial set"""
+    l = bpy.data.objects.get("fill")
+    if l is None:
+        d = bpy.data.lights.new("fill", "AREA"); d.shape = "RECTANGLE"; d.size, d.size_y = 3.6, 2.2; d.color = (1, .95, .88); l = bpy.data.objects.new("fill", d); bpy.context.scene.collection.objects.link(l); g = bpy.data.collections.new("lit"); [g.objects.link(x) for c in C.values() for x in c.obs if x.type == "MESH"]; l.light_linking.receiver_collection = g
+    c = np.array(to_local(L, o.p)) + [0, 0, .7]; v = eye - c; r = np.linalg.norm(v); side = np.cross(v / r, [0, 0, 1.]); p = c + v / r * 3.4 + side * 1.0 + [0, 0, 1.5]; l.location = Vec(p); l.rotation_euler = Vec(c - p).to_track_quat("-Z", "Y").to_euler(); l.data.energy = FILL.get(K.kind, 90)
+FILL = dict(bike=170, car=110)
 
 
 FSTOP = {"Ignition": 2.2, "Burning rubber": 2.8, "House at full send": 2.8, "Full lean": 3.2}
@@ -87,8 +111,8 @@ def main():
             p, R, f = camera(sh, x, fmt); q = Matrix((Rz(-L.ang) @ R).tolist()).to_quaternion(); q = -q if pv and pv.dot(q) < 0 else q; pv = q; co.location = Vec(to_local(L, p)); co.rotation_quaternion = q; co.keyframe_insert("location", frame=i + .25 * j); co.keyframe_insert("rotation_quaternion", frame=i + .25 * j)
             if j == 1: cam.lens = f * 36 / (1280 if fmt == "wide" else 720); eye = np.array(co.location); d = np.linalg.norm(p - P[1].p); cam.dof.use_dof = True; cam.dof.focus_distance = max(.6, d - .5 * min(1, d / 6)); cam.dof.aperture_fstop = FSTOP.get(sh.name, 4.5)
         lead = C[L.kind]; spin = lambda o: 15 * min(o.s, 1.8) if o.kind == "car" and o.k == 1 else 0
-        if k != 5 or st != "whole" or True: lead.show(st != "empty"); lead.drive(L, P, i, spin(P[0])); lead.state(99.) if st in ("whole", "empty") else lead.state((a + .01 - .03) / .42, -1.) if st == "leave" else lead.state((a + .01 - .79) / .42, 1.)
-        if st == "arrive" and (a - .79) / .42 > 1.25: lead.state(99.)
+        if k != 5 or st != "whole" or True: lead.show(st != "empty"); near = min((t - sh.t0 - tj for j_, tj in sh.jolt), key=abs, default=9.); lead.drive(L, P, i, spin(P[0]), np.array(S.camera(sh, t, fmt)[0]), float(S.ss(-.15, .35, near)) if near < 2 else 0.0); fill(C, K, L, P[1], eye); lead.state(99.) if st in ("whole", "empty") else lead.state((a - S.WAIT + .01 - .03) / .42, -1.) if st == "leave" else lead.state((a - S.WAIT + .01 - .79) / .42, 1.)
+        if st == "arrive" and (a - S.WAIT - .79) / .42 > 1.25: lead.state(99.)
         if k == 5:
             x = [q - L.g0 for q in qs]
             for m in S.MATES:

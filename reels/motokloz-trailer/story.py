@@ -10,14 +10,14 @@ from scipy.ndimage import gaussian_filter1d
 from scipy.spatial import cKDTree
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, "..", "motokloz-next-ride"))
 from motion import vnoise, fbm, rot
-FPS = 24; DS = 1 / 240; G = 9.81
+FPS = 30; DS = 1 / 240; G = 9.81
 ss = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((np.asarray(x, float) - a) / (b - a), 0, 1))
 Rz = lambda a: np.array([[np.cos(a), -np.sin(a), 0], [np.sin(a), np.cos(a), 0], [0, 0, 1.]])
 def key(k): k = np.array(k, float); return (lambda s: np.interp(s, k[:, 0], k[:, 1])) if len(k) < 2 else (lambda s, f=PchipInterpolator(k[:, 0], k[:, 1]), a=k[0, 0], b=k[-1, 0]: f(np.clip(s, a, b)))
 # middle of each model (y), and the points that can touch the ground
-MID = dict(bike=1.05, car=2.25, sled=1.35, ski=1.55, truck=3.08, rv=3.75)
-TOUCH = dict(bike=[(0, .33), (0, 1.76)], car=[(x, y) for x in (-.8, .8) for y in (.98, 3.62)], truck=[(x, y) for x in (-.9, .9) for y in (1.22, 4.95)], rv=[(x, y) for x in (-1, 1) for y in (1.75, 5.85)], sled=[(x, y) for x in (-.3, .3) for y in (.25, 2.5)], ski=[(0, 1.55)])
-WHEEL = dict(bike=.322, car=.345, truck=.43, rv=.43)
+MID = dict(bike=1.05, car=2.25, sled=1.35, ski=1.60, truck=3.0, rv=4.0)
+TOUCH = dict(bike=[(0, .33), (0, 1.76)], car=[(x, y) for x in (-.98, .98) for y in (.846, 3.645)], truck=[(x, y) for x in (-1.02, 1.02) for y in (1.32, 4.68)], rv=[(x, y) for x in (-.95, .95) for y in (2.54, 6.55)], sled=[(x, y) for x in (-.3, .3) for y in (.25, 2.5)], ski=[(0, 1.60)])
+WHEEL = dict(bike=.300, car=.385, truck=.423, rv=.376)
 
 
 class Leg:
@@ -137,6 +137,7 @@ class Shot:
 def _n(t, k, h): return .55 * np.sin(t * k + h) + .30 * np.sin(t * k * 1.83 + 1.3 + 2 * h) + .15 * np.sin(t * k * 3.1 + 4 * h)
 def camera(s, t, fmt):
     """position, rotation (columns right, up, back), focal length in pixels for a 1280-wide frame"""
+    if s.mode == "take": return s.view(t)
     tau = t - s.t0; K = s.cam[fmt](tau); q = float(s.q(np.clip(tau, 0, s.dur))); L = LEGS[leg_at(q)]; m = s.mode
     if m == "final": o = to_world(F, CEN); ax = np.stack([np.r_[RT, 0], np.r_[UP, 0], [0, 0, 1]], 1); ax = Rz(F.ang) @ ax; p = o + ax @ K[:3]; l = o + ax @ K[3:6]
     else:
@@ -182,6 +183,12 @@ Shot("House at full send", 1.5, [(0, ("F", 1.0)), (1.5, ("F", 2.45))], "fix", [(
 Shot("All arrive", 8.4, [(0, ("F", 2.75)), (1.1, ("F", 4.05)), (1.45, ("F", 4.3)), (2.2, ("F", 4.62)), (6.6, ("F", 8.3)), (8.4, ("F", 9.9))], "final", [(0, (2.2, -13, .8), (0, 13, 1.8), 27), (1.45, (1.2, -11, .9), (0, 12, 1.7), 27), (2.6, (.4, -12, 3.2), (0, 9, 1.2), 25), (3.6, (0, -15, 15), (0, 5.5, 0), 20), (4.6, (0, -11, 31), (0, 3.2, 0), 20), (6.3, (0, -1.6, 50), (0, .9, 0), 24), (8.4, (0, .55, 55), (0, .85, 0), 26)],
      ph=[(0, (2.2, -13, .8), (0, 13, 1.8), 31), (1.45, (1.2, -11, .9), (0, 12, 1.7), 30), (2.6, (.4, -14, 3.6), (0, 9, 1.2), 21), (3.6, (0, -16, 19), (0, 4.5, 0), 21), (4.6, (0, -12, 35), (0, 2.5, 0), 25), (6.3, (0, -1.6, 52), (0, .9, 0), 40), (8.4, (0, .55, 56), (0, .85, 0), 44)], shake=.4)
 Shot("card", 4.0, None, None, None, card="LOGO")
+WAIT = 0.0      # after the hit, the vehicle holds together this long while the land is already wire
+if os.environ.get("CUT") != "old": import take; WAIT = .60; SHOTS[:] = [take.Take(sys.modules[__name__])]
+def jolt_at(sh, tau):
+    """the hit whose change is still under way: (which, seconds since)"""
+    J = [(j, tau - tj) for j, tj in sh.jolt if j < 5 and 0 < tau - tj < 2.3 + WAIT]; return J[-1] if J else None
+GONE = max(.88, .54 + WAIT); WAVE = 9.5 if WAIT == 0 else 12.5      # when the old vehicle has left; how fast the land turns to wire
 DUR = SHOTS[-1].t1; NF = int(round(DUR * FPS))
 def shot_at(t): return next((s for s in SHOTS if s.t0 <= t + 1e-9 < s.t1), SHOTS[-1])
 if __name__ == "__main__":

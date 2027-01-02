@@ -69,7 +69,7 @@ class Film:
 
     def sub(s, sh, t, fmt, W, H, jx, jy):
         """one instant"""
-        p, R, f = camera(sh, t, fmt); cam = (p, R, f, W / 2 + jx, H / 2 + jy); cx, cy = cam[3:]; tau = t - sh.t0; q = float(sh.q(np.clip(tau, 0, sh.dur))); o = pose(q); k = o.k; J = next(((i, tau - tj) for i, tj in sh.jolt), None); rides = []; night = sh.k.get("night"); final = sh.mode == "final"
+        p, R, f = camera(sh, t, fmt); cam = (p, R, f, W / 2 + jx, H / 2 + jy); cx, cy = cam[3:]; tau = t - sh.t0; q = float(sh.q(np.clip(tau, 0, sh.dur))); o = pose(q); k = o.k; J = S.jolt_at(sh, tau); rides = []; night = sh.k.get("night"); final = sh.mode == "final"
         if J and J[0] == 5: J = None
         lead = s.ride(o.kind); V, n = lead.world(o); rides.append((o, lead, V, n, None))
         if final:
@@ -79,10 +79,10 @@ class Film:
         cast = [(a, b) for a, c_, b, d_, e_ in rides]; L = []
         if J is None or J[1] <= 0: Z, C = s.land(k, q, cam, W, H, cast)
         else:
-            i, a = J; c = S.pose(JOLT[i] - 1e-4).p; w = float(ss(.2, 1.2, a)); c = c * (1 - w) + o.p * w + [0, 0, .4]; r1 = 1.1 * math.exp(min(max(a - .02, 0) * 9.5, 30)); r2 = 1.0 * math.exp((a - 1.08) * 7.5) if a > 1.0 else 0.0; Z = C = None; X = (np.arange(W) + .5 - cx) / f; Y = (cy - np.arange(H) - .5) / f; ray = (R[:, 0] * X[None, :, None] + R[:, 1] * Y[:, None, None] - R[:, 2]).astype(np.float32); rn = 1 / np.linalg.norm(ray, axis=-1)
+            i, a = J; c = S.pose(JOLT[i] - 1e-4).p; w = float(ss(.2, 1.2, a)); c = c * (1 - w) + o.p * w + [0, 0, .4]; r1 = 1.1 * math.exp(min(max(a - .02, 0) * S.WAVE, 30)); r2 = 1.0 * math.exp((a - 1.08 - S.WAIT) * 7.5) if a > 1.0 + S.WAIT else 0.0; Z = C = None; X = (np.arange(W) + .5 - cx) / f; Y = (cy - np.arange(H) - .5) / f; ray = (R[:, 0] * X[None, :, None] + R[:, 1] * Y[:, None, None] - R[:, 2]).astype(np.float32); rn = 1 / np.linalg.norm(ray, axis=-1)
             def dist(Z_): D = np.minimum(Z_, 2600.)[..., None]; w_ = ray * D + p.astype(np.float32); m = T[(ray[..., 0] * rn * 330).astype(np.int32) % 512, (ray[..., 1] * rn * 250 + ray[..., 2] * rn * 330).astype(np.int32) % 512]; return np.linalg.norm(w_ - c.astype(np.float32), axis=-1) * (.78 + .44 * m)
-            glow = np.zeros((H, W, 3), np.float32); Z, C = s.wire(i, a, cam, W, H, t, o.p)
-            if r1 < 3200: Z1, C1 = s.land(i, q, cam, W, H, cast if a < .2 else []); d = dist(Z1); m = d > r1; g_ = np.exp(-(np.log(np.maximum(d, .01) / r1) / .085) ** 2); Z = np.where(m, Z1, Z); C = np.where(m[..., None], C1, C); glow += g_[..., None] * ICE * .9
+            glow = np.zeros((H, W, 3), np.float32); Z, C = s.wire(i, a * 1.08 / (1.08 + S.WAIT), cam, W, H, t, o.p)
+            if r1 < 3200: Z1, C1 = s.land(i, q, cam, W, H, cast if a < .2 + S.WAIT else []); d = dist(Z1); m = d > r1; g_ = np.exp(-(np.log(np.maximum(d, .01) / r1) / .085) ** 2); Z = np.where(m, Z1, Z); C = np.where(m[..., None], C1, C); glow += g_[..., None] * ICE * .9
             if r2 > 0: Z2, C2 = s.land(i + 1, q, cam, W, H, cast); d = dist(Z2); m = d < r2; Z = np.where(m, Z2, Z); C = np.where(m[..., None], C2, C); g_ = np.exp(-(np.log(np.maximum(d, .01) / r2) / .085) ** 2) * (r2 < 3200); glow += g_[..., None] * ICE * .9
             C = C + glow
         K = s.set(k); lamp = 1.0; dim = 1.0
@@ -90,7 +90,7 @@ class Film:
         Cv = np.zeros((H, W, 4), np.float32); Zv = Z.copy(); G = np.zeros((H, W, 3), np.float32)
         for (o_, m, V, n, mask) in rides:
             if J and J[1] > 0:
-                a = J[1]; A = s.ride(LEGS[J[0]].kind); st = s.strokes(A.kind, LEGS[J[0] + 1].kind); oA = o_; rel = .03 + .42 * A.rank; keep = a < rel
+                a = J[1] - S.WAIT; A = s.ride(LEGS[J[0]].kind); st = s.strokes(A.kind, LEGS[J[0] + 1].kind); oA = o_; rel = .03 + .42 * A.rank; keep = a < rel
                 if keep.any(): va, na = A.world(oA, keep); ca = light((A.col[keep], A.ro[keep], A.lamp[keep]), na, va.reshape(-1, 3, 3).mean(1) + oA.p, p, K, oA); ca[:, :3] += (np.exp(-(np.abs(a - rel[keep]) / .05) ** 2)[:, None] * HOT * 1.6); solids(cs(va + oA.p, cam), idx(len(va)), ca.astype(np.float32), f, cx, cy, Zv, Cv)
                 arr = .03 + .42 * m.rank + .76; mask = a > arr; edge = np.exp(-np.maximum(a - arr, 0) / .10)
                 x, u, e, b = st.at(a); x2 = st.at(a + .02)[0]; hh = (st.ha * (1 - e)[:, None] + st.hb * e[:, None]) * (1 - b)[:, None] + (x2 - x) * (.75 * b)[:, None]; Ro = o_.R; fade = np.exp(-np.maximum(a - st.t0 - st.du, 0) / .10); hot = np.clip(b * .25 + st.hot * .7, 0, 1); cc = (ORANGE * (1 - hot)[:, None] + HOT * hot[:, None]) * (st.br * fade * np.where(u > 0, 1, .0) * (.42 + .25 * b))[:, None]; L.append((cs(((x - hh) @ Ro.T + o_.p).astype(np.float32), cam), cs(((x + hh) @ Ro.T + o_.p).astype(np.float32), cam), cc.astype(np.float32), (1.2 + .8 * b * st.br).astype(np.float32)))
@@ -136,7 +136,7 @@ class Film:
 def cs(P, cam): Q = (P - cam[0].astype(np.float32)) @ cam[1].astype(np.float32); Q[:, 2] *= -1; return Q
 _I = {}
 def wirefade(sh, t):
-    a = next((t - sh.t0 - tj for i, tj in sh.jolt if i < 5), -1); return 1 - float(ss(.12, .36, a) * (1 - ss(1.15, 1.6, a)))
+    J = S.jolt_at(sh, t - sh.t0); a = J[1] if J else -1; return 1 - float(ss(.12, .36, a) * (1 - ss(1.15 + S.WAIT, 1.6 + S.WAIT, a)))
 def idx(n): return _I[n] if n in _I else _I.setdefault(n, np.arange(n, dtype=np.int32).reshape(-1, 3)) if len(_I) < 40 else np.arange(n, dtype=np.int32).reshape(-1, 3)
 
 
@@ -174,7 +174,7 @@ def finish(C, sh, t, fmt, i):
     I = np.ascontiguousarray(I)
     if not sh.card: im = Image.fromarray(I); ImageDraw.Draw(im).text((28, 668) if fmt == "wide" else (26, 1246), f"ROUGH CUT   Shot {sh.no}", font=font(17 if fmt == "wide" else 18), fill=(150, 150, 155) if fmt == "wide" else (225, 225, 225), anchor="lm"); I = np.asarray(im)
     return I
-_f = S.SHOTS[-2]; S_GAUGE = {f: camera(_f, _f.t1 - 1e-3, f)[2] / (camera(_f, _f.t1 - 1e-3, f)[0][2] - S.to_world(LEGS[5], S.CEN)[2]) for f in SIZE}
+_f = S.SHOTS[-2] if len(S.SHOTS) > 1 else None; S_GAUGE = {f: 20.0 for f in SIZE} if _f is None else {f: camera(_f, _f.t1 - 1e-3, f)[2] / (camera(_f, _f.t1 - 1e-3, f)[0][2] - S.to_world(LEGS[5], S.CEN)[2]) for f in SIZE}
 
 
 _X = {}

@@ -8,7 +8,7 @@ from scipy.signal import butter, sosfilt, sosfiltfilt
 from scipy.ndimage import minimum_filter1d, gaussian_filter1d
 import story as S
 from story import ss, SHOTS, LEGS, JOLT, pose
-SR = 48000; DUR = S.DUR; N = int(DUR * SR); t = np.arange(N) / SR; rng = np.random.default_rng(31); TAU = 2 * np.pi
+TAKE = SHOTS[0].mode == 'take' if not SHOTS[0].card else False; W = S.WAIT; SR = 48000; DUR = S.DUR; N = int(DUR * SR); t = np.arange(N) / SR; rng = np.random.default_rng(31); TAU = 2 * np.pi
 _c = {}
 def filt(x, f, kind, o=2): return sosfilt(butter(o, f, kind, fs=SR, output="sos"), x)
 bp = lambda x, lo, hi: filt(x, [lo, hi], "bandpass"); lp = lambda x, f: filt(x, f, "lowpass"); hp = lambda x, f: filt(x, f, "highpass")
@@ -55,12 +55,12 @@ def ride():
     for s in SHOTS:
         if s.name == "Ground pass": tp = s.when(S.g("A", 3.92)); x = sweep(.9, 4200, 500, .8); w = np.linspace(0, 1, len(x)); add(x * np.sin(np.pi * w ** .8) ** 3, s.t0 + tp - .42, .34, .3, w=.3)
         if s.name == "Over the lens": tp = s.when(S.g("C", 5.12)); x = sweep(1.3, 300, 2600, .7); w = np.linspace(0, 1, len(x)); add(x * np.sin(np.pi * w) ** 2, s.t0 + tp - .7, .30, 0, w=.5); add(unit(bp(noise(int(.7 * SR)), 300, 5000)) * np.exp(-tt(.7) / .16), s.t0 + s.when(S.g("C", 5.74)), .14)
-    for M in S.MATES:      # the others arriving: a short skid each, panned to where they stop
+    for M in () if TAKE else S.MATES:      # the others arriving: a short skid each, panned to where they stop
         s = SHOTS[-2]; a, b = (s.t0 + s.when(S.g("F", z)) for z in (M.t0, M.t1)); d = b - a; x = tt(d); w = x / d; c, body, grit, lo, hi, _ = VOICE[M.kind]; pan = dict(car=-.8, sled=-.4, truck=.4, ski=.8, bike=0)[M.kind]; y = engine(lo + (hi - lo) * .75 * (1 - w) ** .6 + 1, c, body, grit); add(y * np.sin(np.pi * np.clip(w, 0, 1) ** .6) ** .8, a, .10, pan, w=.25); k = unit(bp(noise(len(x)), 700, 6000)) * ss(.45, .7, w) * (1 - ss(.9, 1, w)); add(k, a, .07, pan, w=.3)
 
 
 def hits():
-    s = SHOTS[0]; x = tt(.25); add((np.sin(TAU * 2100 * x) * np.exp(-x / .006) + .8 * hp(noise(len(x)), 3000) * np.exp(-x / .004)), s.t0 + .93, .35, .1, "hit", .5); add(boom(1.4, 32, 50, .08, .5), s.t0 + .93, .35, 0, "hit")
+    if not TAKE: s = SHOTS[0]; x = tt(.25); add((np.sin(TAU * 2100 * x) * np.exp(-x / .006) + .8 * hp(noise(len(x)), 3000) * np.exp(-x / .004)), s.t0 + .93, .35, .1, "hit", .5); add(boom(1.4, 32, 50, .08, .5), s.t0 + .93, .35, 0, "hit")
     WATER = {3: 1}
     for s in SHOTS:
         for k, tj in s.jolt:
@@ -71,10 +71,11 @@ def hits():
             if kind in ("car", "sled"): add(unit(lp(n, 700)) * np.exp(-x / .35) + unit(hp(n, 2500)) * np.exp(-x / .5) * .45, at, .22, 0, "hit", .3)                                # snow
             if kind == "ski": splash(at, .8)
             if k == 5: continue
-            for f, a, p in ((73.42, .9, 0), (146.83, .8, -.3), (220., .6, .35), (293.66, .42, -.55), (440., .26, .2), (659.26, .18, -.7)): z = tt(1.75); add(sum(np.sin(TAU * f * c * z + 3 * c) for c in (.9985, 1.0017)) * ss(.10, .4, z) * (1 - ss(1.1, 1.75, z)) * (1 + .25 * np.sin(TAU * (5 + f / 300) * z)), at, .034 * a, p, "hit", .8)          # the wire world hums
+            for f, a, p in ((73.42, .9, 0), (146.83, .8, -.3), (220., .6, .35), (293.66, .42, -.55), (440., .26, .2), (659.26, .18, -.7)): z = tt(1.75 + W); add(sum(np.sin(TAU * f * c * z + 3 * c) for c in (.9985, 1.0017)) * ss(.10, .4, z) * (1 - ss(1.1 + W, 1.75 + W, z)) * (1 + .25 * np.sin(TAU * (5 + f / 300) * z)), at, .034 * a, p, "hit", .8)          # the wire world hums
             scale = np.array([587.33, 659.26, 739.99, 880, 987.77, 1174.66, 1318.5, 1479.98, 1760, 2349.3, 2637])
-            for _ in range(190): u = rng.beta(1.5, 1.4); f = scale[min(10, int(u * 7 + rng.integers(0, 4)))] * rng.choice([1, 2]); z = tt(.08); add((np.sin(TAU * f * z) * np.exp(-z / .015) + .5 * hp(noise(len(z)), 4500) * np.exp(-z / .003)) * np.clip(z / .0008, 0, 1), at + .12 + 1.15 * u, .030 * rng.uniform(.4, 1.4), rng.uniform(-.85, .85), "hit", .5)
-            z = sweep(1.0, 260, 5600, .6); w = np.linspace(0, 1, len(z)); add(z * (.25 + .75 * np.sin(TAU * np.cumsum(5 + 15 * w) / SR) ** 2) * w ** 1.5 * ss(1, .94, w), at + .22, .17, 0, "hit", .3); add(boom(1.0, 44, 70, .04, .28), at + 1.22, .55, 0, "hit", .2)                                                              # new ride locks in
+            for _ in range(190): u = rng.beta(1.5, 1.4); f = scale[min(10, int(u * 7 + rng.integers(0, 4)))] * rng.choice([1, 2]); z = tt(.08); add((np.sin(TAU * f * z) * np.exp(-z / .015) + .5 * hp(noise(len(z)), 4500) * np.exp(-z / .003)) * np.clip(z / .0008, 0, 1), at + .12 + W + 1.15 * u, .030 * rng.uniform(.4, 1.4), rng.uniform(-.85, .85), "hit", .5)
+            z = sweep(1.0, 260, 5600, .6); w = np.linspace(0, 1, len(z)); add(z * (.25 + .75 * np.sin(TAU * np.cumsum(5 + 15 * w) / SR) ** 2) * w ** 1.5 * ss(1, .94, w), at + .22 + W, .17, 0, "hit", .3); add(boom(1.0, 44, 70, .04, .28), at + 1.22 + W, .55, 0, "hit", .2)                                                              # new ride locks in
+    if TAKE: return
     s = next(q for q in SHOTS if q.name == "Splash"); splash(s.t0 + .40, 1.0); add(boom(2.0, 34, 90, .05, .5), s.t0 + .40, .75, 0, "hit", .15)
 def splash(at, g):
     x = tt(1.9); n = noise(len(x)); wall = unit(bp(n, 130, 900)) * np.exp(-x / .20) * 1.2 + unit(bp(n, 700, 4200)) * np.exp(-x / .30) * .9 + unit(hp(n, 3500)) * np.exp(-x / .45) * .35; add(wall * np.clip(x / .004, 0, 1), at, .28 * g, 0, "hit", .3)
@@ -107,13 +108,30 @@ def music():
     for m in (1, 2, 3, 4, 5): add(brass(73.42 * m, 3.0, .02, .9), s.t0 + 1.0, .07 / m ** .3, (-1) ** m * .2, "music", .5)
 
 
+def score():
+    """music for the one-take version: a pulse that climbs to the hit, nothing but air inside the wire world, then the full beat as the new ride launches"""
+    sh = SHOTS[0]; J = [a for _, a in sh.jolt]; beat = 60 / 138 / 2; ends = J[1:] + [DUR - .25]; parts = [(0.0, J[0] - .9, .62, 1)] + [(a + 2.02 + W, b - (.9 if b in J else 0), .95, 2) for a, b in zip(J, ends)]; prog = [73.42, 73.42, 87.31, 65.41]; roots = [36.71, 29.14, 32.70, 27.50, 36.71, 36.71]
+    for a, r in zip(J, roots):
+        for m, p in ((1, 0), (2, -.35), (3, .35), (4, 0)): add(brass(r * m * 2, 2.6, .015, 1.15), a, .085 / m ** .35, p, "music", .45)
+    for a, b, g, n in parts:
+        if n > 1: add(boom(1.6, 32, 110, .05, .5), a - .02, .7, 0, "hit", .2); [add(brass(36.71 * m * 2, 1.8, .012, 1.2), a - .02, .07 / m ** .35, p, "music", .45) for m, p in ((1, 0), (2, -.3), (3, .3))]
+        i = 0; q = a
+        while q < b - .04:
+            f = prog[(i // 8) % 4]; up = g * (.55 + .45 * (q - a) / max(b - a, .1)) if n == 1 else g; acc = 1.0 if i % 8 in (0, 3, 6) else .55; x = tt(beat * .95); y = sum(np.sin(TAU * f * h * x) / h for h in range(1, 9)) * np.exp(-x / .07) * np.clip(x / .002, 0, 1); add(y, q, .10 * up * acc, -.25 if i % 2 else .25, "music", .15)
+            if i % 2 == 0: y = sum(np.sin(TAU * f * 4 * h * x) / h ** 1.3 for h in range(1, 6)) * np.exp(-x / .05) * np.clip(x / .002, 0, 1); add(y, q, .030 * up, .5 if i % 4 else -.5, "music", .5)
+            if i % 8 in (0, 3): add(boom(.45, 46, 90, .03, .13), q, .42 * up, 0, "music", .1)
+            if i % 8 == 4 and (n > 1 or q - a > 1.7): z = tt(.3); add(unit(bp(noise(len(z)), 180, 3800)) * np.exp(-z / .06), q, .085 * up, .05, "music", .4)
+            if n > 1: z = tt(.05); add(hp(noise(len(z)), 7000) * np.exp(-z / .012), q, .030 * up, .3 * (-1) ** i, "music", .1)
+            i += 1; q += beat
+
+
 def main(out):
-    ride(); hits(); music(); J = [s.t0 + tj for s in SHOTS for k, tj in s.jolt]; duck = np.ones(N)
-    for a in J: duck *= 1 - .75 * ss(a + .02, a + .25, t) * (1 - ss(a + 1.0, a + 1.5, t)) if a < J[-1] else 1                # engines drop out inside the wire world
-    hush = 1 - .9 * ss(J[4] - .50, J[4] - .30, t) * (1 - ss(J[4] - .02, J[4], t)); md = np.ones(N)
+    ride(); hits(); score() if TAKE else music(); J = [s.t0 + tj for s in SHOTS for k, tj in s.jolt]; duck = np.ones(N)
+    for a in J: duck *= 1 - .75 * ss(a + .02, a + .25, t) * (1 - ss(a + 1.0 + W, a + 1.5 + W, t)) if a < J[-1] or TAKE else 1                # engines drop out inside the wire world
+    hush = 1 - .9 * ss(J[4] - .50, J[4] - .30, t) * (1 - ss(J[4] - .02, J[4], t)) if len(J) > 4 else np.ones(N); md = np.ones(N)
     for s in SHOTS:
         if s.card and s.card != "LOGO": duck *= 1 - ss(s.t0 - .01, s.t0 + .02, t) * (1 - ss(s.t1 - .02, s.t1, t))
-    duck *= 1 - ss(SHOTS[-1].t0 - .6, SHOTS[-1].t0, t); BUS["fx"] *= duck * (.25 + .75 * hush); BUS["music"] *= hush * md; x = tt(2.6); ir = []
+    duck *= 1 if TAKE else 1 - ss(SHOTS[-1].t0 - .6, SHOTS[-1].t0, t); BUS["fx"] *= duck * (.25 + .75 * hush); BUS["music"] *= hush * md; x = tt(2.6); ir = []
     for _ in (0, 1): n = noise(len(x)); i = (lp(n, 900) * 1.5 * np.exp(-x / .60) + bp(n, 900, 3500) * np.exp(-x / .40) + hp(n, 3500) * .5 * np.exp(-x / .18)) * np.clip((x - .010) / .02, 0, 1); ir.append(i / np.sqrt((i ** 2).sum()))
     L = N + len(x); hall = np.stack([np.fft.irfft(np.fft.rfft(BUS["send"][c] * (.3 + .7 * hush), L) * np.fft.rfft(ir[c], L), L)[:N] for c in (0, 1)]); mix = BUS["fx"] * 1.45 + BUS["hit"] * .72 + BUS["music"] * 1.55 + hall * .85; mix = sosfiltfilt(butter(2, 28, "highpass", fs=SR, output="sos"), mix); mix = np.tanh(mix * 1.1) / 1.1 * np.clip(t / .006, 0, 1) * (1 - ss(DUR - .5, DUR - .03, t)); ceil = 10 ** (-1.5 / 20); gain = .8
     def limit(m): pk = np.abs(m).max(0); g = gaussian_filter1d(minimum_filter1d(np.minimum(1, ceil / np.maximum(pk, 1e-9)), 480), 90); return np.clip(m * g, -ceil, ceil)

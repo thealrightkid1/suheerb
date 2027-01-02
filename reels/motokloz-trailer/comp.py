@@ -71,7 +71,7 @@ class Final(RC.Film):
     def frame(s, i, fmt):
         W, H = SIZE[fmt]; t = i / FPS; sh = shot_at(t)
         if sh.card: return finish(None, sh, t, fmt, i, None, None)
-        tau = t - sh.t0; cam_ = lambda x: (lambda c: (c[0], c[1], c[2] * K0))(camera(sh, x, fmt)); q = float(sh.q(tau)); o = pose(q); J = next(((j, tau - tj) for j, tj in sh.jolt if j < 5 and tau > tj), None); final = sh.mode == "final"; p, R, f = cam_(t + .25 / FPS); cam = (p, R, f, W / 2, H / 2)
+        tau = t - sh.t0; cam_ = lambda x: (lambda c: (c[0], c[1], c[2] * K0))(camera(sh, x, fmt)); q = float(sh.q(tau)); o = pose(q); J = S.jolt_at(sh, tau); final = sh.mode == "final"; p, R, f = cam_(t + .25 / FPS); cam = (p, R, f, W / 2, H / 2)
         X, Y = np.meshgrid((np.arange(W) + .5 - W / 2) / f, (H / 2 - np.arange(H) - .5) / f); ry = (X[..., None] * R[:, 0] + Y[..., None] * R[:, 1] - R[:, 2]).astype(np.float32); nr = np.linalg.norm(ry, axis=-1, keepdims=True); ray = ry / nr
         if J is None: C, Z, s.v, dd = s.plate(fmt, i, o.k, W, H, ray); pl = s.place(o.k)
         else: C, Z, dd, pl = s.jolt(sh, i, fmt, t, J, ry, ray, W, H, cam_, o)
@@ -89,18 +89,19 @@ class Final(RC.Film):
         C = C + G; C = s.smoke(C, Z, sh, t, q, cam, W, H, pl, s.v); return finish(C, sh, t, fmt, i, pl, (ray, dd, cam))
 
     def lines(s, i, a, cam, o):
+        a -= S.WAIT
         if a <= 0 or a > 1.75: return []
         st = s.strokes(LEGS[i].kind, LEGS[i + 1].kind); x, u, e, b = st.at(a); x2 = st.at(a + .02)[0]; hh = (st.ha * (1 - e)[:, None] + st.hb * e[:, None]) * (1 - b)[:, None] + (x2 - x) * (.75 * b)[:, None]; fade = np.exp(-np.maximum(a - st.t0 - st.du, 0) / .10); hot = np.clip(b * .25 + st.hot * .7, 0, 1); cc = (ORANGE * (1 - hot)[:, None] + HOT * hot[:, None]) * (st.br * fade * np.where(u > 0, 1, .0) * (.20 + .20 * b) * np.where(b > .97, .45, 1))[:, None]; return [(cs(((x - hh) @ o.R.T + o.p).astype(np.float32), cam), cs(((x + hh) @ o.R.T + o.p).astype(np.float32), cam), cc.astype(np.float32), (1.2 + .8 * b * st.br).astype(np.float32))]
 
     def jolt(s, sh, i, fmt, t, J, ry, ray, W, H, cam_, o):
         """old place -> wire world -> new place, spreading from the point of impact"""
-        k, a = J; tj = t - sh.t0 - a; c = pose(JOLT[k] - 1e-4).p; w = float(ss(.2, 1.2, a)); c = c * (1 - w) + o.p * w + [0, 0, .4]; A = s.plate(fmt, i, k, W, H, ray) if a < .88 else None; B = s.plate(fmt, i, k + 1, W, H, ray) if a > .76 else None; p = cam_(t + .25 / FPS)[0]
+        k, a = J; tj = t - sh.t0 - a; c = pose(JOLT[k] - 1e-4).p; w = float(ss(.2, 1.2, a)); c = c * (1 - w) + o.p * w + [0, 0, .4]; A = s.plate(fmt, i, k, W, H, ray) if a < S.GONE else None; B = s.plate(fmt, i, k + 1, W, H, ray) if a > .76 + S.WAIT else None; p = cam_(t + .25 / FPS)[0]
         nz = cv2.remap(np.pad(T, ((0, 1), (0, 1)), 'wrap').astype(np.float32), ((ray[..., 1] * 250 + ray[..., 2] * 330) % 512).astype(np.float32), ((ray[..., 0] * 330) % 512).astype(np.float32), cv2.INTER_LINEAR)
         def dist(Z, far=2600.): return np.linalg.norm(ry * np.minimum(Z, far)[..., None] + (p - c).astype(np.float32), axis=-1) * (.78 + .44 * nz)
         dA, dB = dist(A[1]) if A else None, dist(B[1], 260.) if B else None; n = 8; out = 0; Zk = None
         for j in range(n):
-            tt = t + (j + .5) / n * .5 / FPS; x = tt - sh.t0 - tj; cj = cam_(tt); jx, jy = (((j * 3) % 8) / 8 - .44, j / 8 - .44); r1 = 1.1 * math.exp(min(max(x - .02, 0) * 9.5, 30)); r2 = math.exp((x - 1.08) * 7.5) if x > 1.0 else 0.0
-            if r2 < 3400: Z, C = s.wire(k, x, (*cj, W / 2 + jx, H / 2 + jy), W, H, tt, pose(float(sh.q(min(tt - sh.t0, sh.dur)))).p)
+            tt = t + (j + .5) / n * .5 / FPS; x = tt - sh.t0 - tj; cj = cam_(tt); jx, jy = (((j * 3) % 8) / 8 - .44, j / 8 - .44); r1 = 1.1 * math.exp(min(max(x - .02, 0) * S.WAVE, 30)); r2 = math.exp((x - 1.08 - S.WAIT) * 7.5) if x > 1.0 + S.WAIT else 0.0
+            if r2 < 3400: Z, C = s.wire(k, x * 1.08 / (1.08 + S.WAIT), (*cj, W / 2 + jx, H / 2 + jy), W, H, tt, pose(float(sh.q(min(tt - sh.t0, sh.dur)))).p)
             else: Z, C = B[1].copy(), B[0]
             edge = lambda d, r: (np.exp(-(np.log(np.maximum(d, .01) / r) / .085) ** 2) * .9)[..., None] * ICE
             if A and r1 < 3200: m = dA > r1; Z = np.where(m, A[1], Z); C = np.where(m[..., None], A[0], C) + edge(dA, r1)
@@ -109,7 +110,7 @@ class Final(RC.Film):
         s.v = np.zeros((H, W), np.float32)
         for q in (A, B):
             if q: s.v = np.maximum(s.v, q[2]); v = ss(.20, .92, q[2])[..., None].astype(np.float32); out = out * (1 - v) + q[0] * v; Zk = np.where(q[2] > .5, q[1], Zk)
-        d = B[3] if B and a > 1.5 else A[3] if A and a < .3 else None; return out.astype(np.float32), Zk.astype(np.float32), d, s.place(k + 1 if a > .6 else k)
+        d = B[3] if B and a > 1.5 + S.WAIT else A[3] if A and a < .3 else None; return out.astype(np.float32), Zk.astype(np.float32), d, s.place(k + 1 if a > .6 + S.WAIT else k)
 
     def smoke(s, C, Z, sh, t, q, cam, W, H, pl, veh):
         p, r, a, col, an, born = fx.puffs_at(s.P, q); night = sh.k.get("night")
