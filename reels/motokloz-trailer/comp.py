@@ -37,7 +37,7 @@ def puffs(X, Y, D, R, A, lo, hi, V, ang, SP, Z, I, sx, sy):
                 z = (Z[y, x] - D[i]) / V[i] + .5
                 if z <= 0: continue
                 a, b = (u * c - v * s) * .70, (u * s + v * c) * .70; fx_, fy_ = a * n2 + n2 - .5, b * n2 + n2 - .5; i0, j0 = int(fx_), int(fy_); f, g = fx_ - i0, fy_ - j0; i1, j1 = min(i0 + 1, n - 1), min(j0 + 1, n - 1); t = (SP[k, j0, i0] * (1 - f) + SP[k, j0, i1] * f) * (1 - g) + (SP[k, j1, i0] * (1 - f) + SP[k, j1, i1] * f) * g
-                al = min(1., A[i] * t * (1 - q) ** .8 * 1.5 * min(1., z)); l = min(1., max(0., .52 + .46 * (u * sx - v * sy) + .55 * (t - .5)))
+                al = min(1., A[i] * t * (1 - q) ** 1.5 * 1.8 * min(1., z)); l = min(1., max(0., .52 + .46 * (u * sx - v * sy) + .55 * (t - .5)))
                 for m in range(3): I[y, x, m] = I[y, x, m] * (1 - al) + (lo[i, m] * (1 - l) + hi[i, m] * l) * al
                 I[y, x, 3] *= 1 - al
 
@@ -115,7 +115,7 @@ class Final(RC.Film):
         p, r, a, col, an, born = fx.puffs_at(s.P, q); night = sh.k.get("night")
         for k, tj in sh.jolt: a = np.where(born < JOLT[k] + .07, a * (1 - float(ss(.12, .40, t - sh.t0 - tj))), a * (.5 if k == 0 else 1)) if k < 5 else a
         if not len(p) or night: return C
-        Q = cs(p.astype(np.float32), cam); d = Q[:, 2]; a = a * (.07 + .35 * ss(1.8, 4.2, np.linalg.norm(p - pose(q).p, axis=1))) * np.where(d < np.linalg.norm(pose(q).p - cam[0]), .35, 1) if pl.kind == 'ski' else a * np.where(d < np.linalg.norm(pose(q).p - cam[0]) + 1, .45, .85) if pl.kind == 'car' else a; f = cam[2] / 2; w, h = W // 2, H // 2; x, y = w / 2 + f * Q[:, 0] / d, h / 2 - f * Q[:, 1] / d; rr = f * r / np.maximum(d, .05); big = rr > 330; rr = np.minimum(rr, 330); ok = (d > .35) & (x > -rr) & (x < w + rr) & (y > -rr) & (y < h + rr); a = a * wirefade(sh, t) * ss(.3, 1.6, d) * np.where(big, .5, 1); u = np.nonzero(ok)[0][np.argsort(-d[ok])]
+        Q = cs(p.astype(np.float32), cam); d = Q[:, 2]; a = a * (.07 + .35 * ss(1.8, 4.2, np.linalg.norm(p - pose(q).p, axis=1))) * np.where(d < np.linalg.norm(pose(q).p - cam[0]), .35, 1) if pl.kind == 'ski' else a * np.where(d < np.linalg.norm(pose(q).p - cam[0]) + 1, .45, .85) if pl.kind == 'car' else a * np.where(d < np.linalg.norm(pose(q).p - cam[0]) + .8, .45, .9) if pl.kind == 'truck' else a; f = cam[2] / 2; w, h = W // 2, H // 2; x, y = w / 2 + f * Q[:, 0] / d, h / 2 - f * Q[:, 1] / d; rr = f * r / np.maximum(d, .05); big = rr > 330; rr = np.minimum(rr, 330); ok = (d > .35) & (x > -rr) & (x < w + rr) & (y > -rr) & (y < h + rr); a = a * wirefade(sh, t) * ss(.3, 1.6, d) * np.where(big, .5, 1); u = np.nonzero(ok)[0][np.argsort(-d[ok])]
         if not len(u): return C
         sv = pl.sun @ cam[1]; n = math.hypot(sv[0], sv[1]) + 1e-6; fwd = max(0., -sv[2]); hi = pl.hi * (1 + .9 * fwd ** 3); z2 = cv2.resize(Z, (w, h), interpolation=cv2.INTER_NEAREST); v2 = cv2.resize(veh, (w, h), interpolation=cv2.INTER_AREA); out = 0; has = v2.max() > .6
         for on in ((False, True) if has else (False,)):
