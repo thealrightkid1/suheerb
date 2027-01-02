@@ -14,8 +14,8 @@ T = sets.noise_tile()
 
 
 class Ride:
-    def __init__(s, d, kind):
-        z = np.load(f"{d}/{kind}.npz"); s.kind = kind; s.v = (z["tri"] - np.float32([0, MID[kind], 0])).astype(np.float32); s.col = z["col"][:, :3]; s.lamp = z["col"][:, 3] > 0; s.ro = z["col"][:, 4]; s.g = z["grp"]; s.piv = z["piv"] - np.float32([0, MID[kind], 0]) if len(z["piv"]) else z["piv"]; n = np.cross(s.v[:, 1] - s.v[:, 0], s.v[:, 2] - s.v[:, 0]); a = np.linalg.norm(n, axis=1); k = a > 1e-10; s.v, s.col, s.lamp, s.ro, s.g, n, a = (q[k] for q in (s.v, s.col, s.lamp, s.ro, s.g, n, a)); s.n = (n / a[:, None]).astype(np.float32); s.m = s.v.mean(1); h = np.linalg.norm(s.m - np.float32(HIT[kind]), axis=1); s.rank = h / h.max(); s.a = a; s.paint(kind)
+    def __init__(s, d, kind, file=None):
+        z = np.load(f"{d}/{file or kind}.npz"); s.kind = kind; s.v = (z["tri"] - np.float32([0, MID[kind], 0])).astype(np.float32); s.col = z["col"][:, :3]; s.lamp = z["col"][:, 3] > 0; s.ro = z["col"][:, 4]; s.g = z["grp"]; s.piv = z["piv"] - np.float32([0, MID[kind], 0]) if len(z["piv"]) else z["piv"]; n = np.cross(s.v[:, 1] - s.v[:, 0], s.v[:, 2] - s.v[:, 0]); a = np.linalg.norm(n, axis=1); k = a > 1e-10; s.v, s.col, s.lamp, s.ro, s.g, n, a = (q[k] for q in (s.v, s.col, s.lamp, s.ro, s.g, n, a)); s.n = (n / a[:, None]).astype(np.float32); s.m = s.v.mean(1); h = np.linalg.norm(s.m - np.float32(HIT[kind]), axis=1); s.rank = h / h.max(); s.a = a; s.paint(kind)
     def paint(s, kind):
         """house colours: orange truck, and an RV whose roof is orange so it reads as the logo's top segment"""
         c = s.col; org = np.float32([.90, .21, .002]); m = s.v.mean(1)
@@ -50,7 +50,10 @@ class Film:
     def ride(s, k): return s.R.setdefault(k, None) or s.R.__setitem__(k, Ride(s.models, k)) or s.R[k]
     def set(s, k): return s.K.get(k) or s.K.setdefault(k, sets.Set(k))
     def sheet(s, k): return s.Sh.get(k) or s.Sh.setdefault(k, sets.Sheet(k))
-    def strokes(s, a, b): return s.St.get((a, b)) or s.St.setdefault((a, b), Strokes(s.ride(a), s.ride(b), seed=len(a + b)))
+    def strokes(s, a, b, j=None):
+        """j: which hit; then riders are taken in the posture they have at that very moment"""
+        f = lambda k, w: Ride(s.models, k, f"{k}_{j}{w}") if j is not None and os.path.exists(f"{s.models}/{k}_{j}{w}.npz") else s.ride(k)
+        return s.St.get((a, b, j)) or s.St.setdefault((a, b, j), Strokes(f(a, "out"), f(b, "in"), seed=len(a + b)))
 
     def land(s, k, q, cam, W, H, casters):
         """one finished location"""

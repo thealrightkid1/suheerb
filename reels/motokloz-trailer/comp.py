@@ -92,7 +92,7 @@ class Final(RC.Film):
     def lines(s, i, a, cam, o):
         a -= S.WAIT
         if a <= 0 or a > 1.75: return []
-        st = s.strokes(LEGS[i].kind, LEGS[i + 1].kind); x, u, e, b = st.at(a); x2 = st.at(a + .02)[0]; hh = (st.ha * (1 - e)[:, None] + st.hb * e[:, None]) * (1 - b)[:, None] + (x2 - x) * (.75 * b)[:, None]; fade = np.exp(-np.maximum(a - st.t0 - st.du, 0) / .10); hot = np.clip(b * .25 + st.hot * .7, 0, 1); cc = (ORANGE * (1 - hot)[:, None] + HOT * hot[:, None]) * (st.br * fade * np.where(u > 0, 1, .0) * (.20 + .20 * b) * np.where(b > .97, .45, 1))[:, None]; return [(cs(((x - hh) @ o.R.T + o.p).astype(np.float32), cam), cs(((x + hh) @ o.R.T + o.p).astype(np.float32), cam), cc.astype(np.float32), (1.2 + .8 * b * st.br).astype(np.float32))]
+        st = s.strokes(LEGS[i].kind, LEGS[i + 1].kind, i); x, u, e, b = st.at(a); x2 = st.at(a + .02)[0]; hh = (st.ha * (1 - e)[:, None] + st.hb * e[:, None]) * (1 - b)[:, None] + (x2 - x) * (.75 * b)[:, None]; fade = np.exp(-np.maximum(a - st.t0 - st.du, 0) / .07); hot = np.clip(b * .25 + st.hot * .7, 0, 1); cc = (ORANGE * (1 - hot)[:, None] + HOT * hot[:, None]) * (st.br * fade * np.where(u > 0, 1, .0) * (.20 + .20 * b) * np.where(b > .97, .45, 1))[:, None]; return [(cs(((x - hh) @ o.R.T + o.p).astype(np.float32), cam), cs(((x + hh) @ o.R.T + o.p).astype(np.float32), cam), cc.astype(np.float32), (1.2 + .8 * b * st.br).astype(np.float32))]
 
     def jolt(s, sh, i, fmt, t, J, ry, ray, W, H, cam_, o):
         """old place -> wire world -> new place, spreading from the point of impact"""
