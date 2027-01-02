@@ -61,7 +61,7 @@ def RC_exr(p):
 class Final(RC.Film):
     def __init__(s, models, plates):
         super().__init__(models); s.md, s.pl = models, plates; s.Pl = {}; n = 128; y, x = np.mgrid[0:n, 0:n] / (n - 1) * 2 - 1; q = np.hypot(x, y); o = []
-        for i in range(12): b = cv2.resize(T[(i * 41) % 420:(i * 41) % 420 + 56, (i * 97) % 420:(i * 97) % 420 + 56], (n, n), interpolation=cv2.INTER_CUBIC); f = cv2.resize(T[(i * 67) % 380:(i * 67) % 380 + 128, (i * 31) % 380:(i * 31) % 380 + 128], (n, n)); o.append(np.clip((.94 - q) * 1.25 + (b * .75 + f * .35 - .55) * 2.9, 0, 1) * np.clip(.45 + 1.0 * (b * .6 + f * .4), 0, 1))
+        for i in range(12): b = cv2.resize(T[(i * 41) % 420:(i * 41) % 420 + 56, (i * 97) % 420:(i * 97) % 420 + 56], (n, n), interpolation=cv2.INTER_CUBIC); f = cv2.resize(T[(i * 67) % 380:(i * 67) % 380 + 128, (i * 31) % 380:(i * 31) % 380 + 128], (n, n)); o.append(np.clip((.94 - q) * 1.25 + (b * .75 + f * .22 - .50) * 1.7, 0, 1) ** 1.25 * np.clip(.55 + .8 * (b * .7 + f * .3), 0, 1))
         s.sp = np.stack(o).astype(np.float32)
     def place(s, k): return s.Pl.get(k) or s.Pl.setdefault(k, Place(s.md, k))
     def plate(s, fmt, i, k, W, H, ray):
@@ -121,7 +121,8 @@ class Final(RC.Film):
         p, r, a, col, an, born = fx.puffs_at(s.P, q); night = sh.k.get("night")
         for k, tj in sh.jolt: a = np.where(born < JOLT[k] + .07, a * (1 - float(ss(.12, .40, t - sh.t0 - tj))), a * (.5 if k == 0 else 1)) if k < 5 else a
         if not len(p) or night: return C
-        Q = cs(p.astype(np.float32), cam); d = Q[:, 2]; a = a * (.07 + .35 * ss(1.8, 4.2, np.linalg.norm(p - pose(q).p, axis=1))) * np.where(d < np.linalg.norm(pose(q).p - cam[0]), .35, 1) if pl.kind == 'ski' else a * np.where(d < np.linalg.norm(pose(q).p - cam[0]) + 1, .45, .85) if pl.kind == 'car' else a * np.where(d < np.linalg.norm(pose(q).p - cam[0]) + .8, .45, .9) if pl.kind == 'truck' else a; f = cam[2] / 2; w, h = W // 2, H // 2; x, y = w / 2 + f * Q[:, 0] / d, h / 2 - f * Q[:, 1] / d; rr = f * r / np.maximum(d, .05); big = rr > 330; rr = np.minimum(rr, 330); ok = (d > .35) & (x > -rr) & (x < w + rr) & (y > -rr) & (y < h + rr); a = a * wirefade(sh, t) * ss(.3, 1.6, d) * np.where(big, .5, 1); u = np.nonzero(ok)[0][np.argsort(-d[ok])]
+        hot_ = float(1 - ss(2.0, 2.8, q - LEGS[1].g0))      # the burnout makes the thickest smoke
+        Q = cs(p.astype(np.float32), cam); d = Q[:, 2]; a = a * (.07 + .35 * ss(1.8, 4.2, np.linalg.norm(p - pose(q).p, axis=1))) * np.where(d < np.linalg.norm(pose(q).p - cam[0]), .35, 1) if pl.kind == 'ski' else a * np.where(d < np.linalg.norm(pose(q).p - cam[0]) + 1, .45 + .55 * hot_, .85 + .75 * hot_) if pl.kind == 'car' else a * np.where(d < np.linalg.norm(pose(q).p - cam[0]) + .8, .45, .9) if pl.kind == 'truck' else a * np.where(d < np.linalg.norm(pose(q).p - cam[0]) + .6, .30, 1) if pl.kind == 'sled' else a; f = cam[2] / 2; w, h = W // 2, H // 2; x, y = w / 2 + f * Q[:, 0] / d, h / 2 - f * Q[:, 1] / d; rr = f * r / np.maximum(d, .05); big = rr > 330; rr = np.minimum(rr, 330); ok = (d > .35) & (x > -rr) & (x < w + rr) & (y > -rr) & (y < h + rr); a = a * wirefade(sh, t) * ss(.3, 1.6, d) * np.where(big, .5 + .3 * hot_ * (pl.kind == 'car'), 1); u = np.nonzero(ok)[0][np.argsort(-d[ok])]
         if not len(u): return C
         sv = pl.sun @ cam[1]; n = math.hypot(sv[0], sv[1]) + 1e-6; fwd = max(0., -sv[2]); hi = pl.hi * (1 + .9 * fwd ** 3); z2 = cv2.resize(Z, (w, h), interpolation=cv2.INTER_NEAREST); v2 = cv2.resize(veh, (w, h), interpolation=cv2.INTER_AREA); out = 0; has = v2.max() > .6; fg = None
         if pl.kind == 'truck' and (sh.name.startswith('Two wheels') or sh.mode == 'take' and q > LEGS[4].g0 + 5.9): fg = (z2 < .9 * np.linalg.norm(pose(q).p - cam[0])) & (v2 < .05); fg = cv2.morphologyEx(fg.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8)) > 0; fs = cv2.resize(cv2.GaussianBlur(fg.astype(np.float32), (0, 0), 7), (W, H), interpolation=cv2.INTER_LINEAR)[..., None]      # blurred grass in front of the dust
@@ -129,6 +130,7 @@ class Final(RC.Film):
             zz = z2; bad = (v2 < .85) if on else (cv2.dilate(v2, np.ones((5, 5), np.uint8)) > .05)
             if fg is not None and not on: bad = bad | (cv2.dilate(fg.astype(np.uint8), np.ones((25, 25), np.uint8)) > 0)
             if (has or fg is not None) and (~bad).any(): k = ndimage.distance_transform_edt(bad, return_distances=False, return_indices=True); zz = z2[k[0], k[1]]
+            if on: zz = np.exp(cv2.GaussianBlur(np.log(np.clip(cv2.erode(zz.astype(np.float32), np.ones((max(3, h // 22),) * 2, np.uint8)), .05, 3e4)), (0, 0), 2.5)).astype(np.float32)      # no smoke between the spokes
             if not on: zz = np.exp(cv2.GaussianBlur(np.log(np.clip(zz, .05, 3e4)), (0, 0), 2.0)).astype(np.float32)
             I = np.zeros((h, w, 4), np.float32); I[..., 3] = 1; puffs(x[u], y[u], d[u], rr[u], a[u], col[u] * pl.lo, col[u] * hi, np.maximum(r[u] * .9, .25), an[u], s.sp, zz, I, sv[0] / n * min(1, n * 1.4), sv[1] / n * min(1, n * 1.4)); I = cv2.resize(I, (W, H), interpolation=cv2.INTER_LINEAR); I = I if fg is None else I * (1 - fs) + np.float32([0, 0, 0, 1]) * fs; out = out + I * ((veh if on else 1 - veh)[..., None] if has else 1)
         I = out; return C * I[..., 3:] + I[..., :3]

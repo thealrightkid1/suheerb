@@ -25,6 +25,7 @@ def build():
     # 1 motorbike: front tyre smokes under braking, the rear lands hard
     wheels(g("A", 5.1), g("A", 7.0), 90, lambda q: ss(g("A", 5.1), g("A", 5.5), q) * .8, GREY, [1], .7, 1.2, .5, 1.0, .17); o = pose(g("A", 6.999)); c = contacts(o)[0]; burst(g("A", 7.0), c, vel(o), 60, 1.4, 6.0, 1.1, .7, GREY, .20, .3); sparks(g("A", 7.0), c, vel(o), 260)
     # 2 car: burnout, then tyre smoke and blown snow
+    wheels(g("B", .15), g("B", 2.3), 190, lambda q: 1 - ss(g("B", 1.7), g("B", 2.3), q), (.66, .66, .68), [0, 2], 1.15, 1.1, 1.7, .9, .20)      # smoke that curls up round the spinning tyres
     wheels(g("B", 0), g("B", 2.1), 150, lambda q: 1 - ss(g("B", 1.5), g("B", 2.2), q), (.58, .58, .61), [0, 2], 1.0, 1.4, .8, 3.4, .13); wheels(g("B", 0), g("B", .9), 60, lambda q: .8, (.58, .58, .61), [1, 3], .7, 1.0, .5, 1.0, .08); wheels(g("B", 2.1), g("B", 7.9), 34, lambda q: .5 + slip(q), SNOWC, [0, 2], 1.0, .9, .9, 1.4, .24); wheels(g("B", 6.5), g("B", 7.9), 120, slip, SNOWC, None, 1.3, 1.3, 1.3, 1.0, .42)
     o = pose(g("B", 7.899)); f = vel(o) / o.v; c = o.p + f * 1.2 + [0, 0, .5]; burst(g("B", 7.9), c, vel(o) * .75, 420, 9.5, 6.5, 2.6, 1.7, SNOWC, .62, 4.2, .9); burst(g("B", 7.92), c, vel(o) * .4, 160, 13, 4, 1.3, 1.9, SNOWC, .6, 7.0, .8)
     for _ in range(260): spark(g("B", 7.9) + r.uniform(0, .05), c + N3(.6), vel(o) * r.uniform(.3, .9) + np.r_[r.normal(0, 5, 2), abs(r.normal(3, 5))], r.uniform(.5, 1.3), .9, 1)

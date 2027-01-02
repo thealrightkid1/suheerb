@@ -7,6 +7,17 @@ from kit import *
 from story import LEGS, MID, TOUCH, pose, Rz, to_local, to_world, g as at
 from world_light import SUN, ANGLE, sunlight
 _s = importlib.util.spec_from_file_location("nextworld", os.path.join(S.HERE, "..", "motokloz-next-ride", "world.py")); NW = importlib.util.module_from_spec(_s); _s.loader.exec_module(NW)
+def sprigs(conifer):
+    """close to the camera a pine needs real twigs: every flat twig of the two nearer models becomes a feather of ten small ones"""
+    def f(k, seed):
+        v, t, c = conifer(k, seed)
+        if k < 10: return v, t, c
+        r = np.random.default_rng(seed + 50); V = v.reshape(-1, 3, 3); b = (V[:, 0] + V[:, 1]) / 2; w = (V[:, 1] - V[:, 0]) / 2; ax = V[:, 2] - b; wl = np.linalg.norm(w, axis=1, keepdims=True) + 1e-9; l = np.linalg.norm(ax, axis=1, keepdims=True); side = np.cross(ax, [0, 0, 1.]); side /= np.linalg.norm(side, axis=1, keepdims=True) + 1e-9; cc = c.reshape(-1, 3)[:, 0]; n = len(V); O = [np.stack([b - w * .22, b + w * .22, V[:, 2]], 1)]; K = [cc * .8]
+        for j in range(10):
+            u = (j + r.random((n, 1))) / 10.5; g = 1 if j % 2 else -1; q = b + ax * u; L = l * (.46 * (1 - .62 * u)) * r.uniform(.7, 1.25, (n, 1)); d = ax / l * .62 + side * g * .78 + r.normal(0, .20, (n, 3)); d[:, 2] -= .10; d /= np.linalg.norm(d, axis=1, keepdims=True); h = np.cross(d, r.normal(0, 1, (n, 3))); h /= np.linalg.norm(h, axis=1, keepdims=True); h = h * wl * .34 * (1 - .4 * u); m = q + d * L * .45; e = q + d * L; O.append(np.stack([q - h * .5, m + h, e], 1)); K.append(cc * r.uniform(.8, 1.15, n))
+        v = np.concatenate(O).reshape(-1, 3); return v, np.arange(len(v)).reshape(-1, 3), np.repeat(np.concatenate(K), 3).clip(0, 1)
+    return f
+NW.RS.conifer = sprigs(NW.RS.conifer)
 CACHE = "."
 SKY = dict(bike=(.60, .16, (3.6, 2.75, 2.25), (8.5, 5.4, 3.0), (1.05, 1.02, 1.25), (2.6, 1.9, 1.6), 1.6), car=(.57, .18, (4.6, 4.5, 4.5), (7.6, 6.9, 6.0), (1.5, 1.65, 2.0), (2.5, 2.45, 2.5), .8), sled=(.66, .14, (4.8, 4.8, 4.9), (7.5, 7.0, 6.4), (1.7, 1.85, 2.2), (2.6, 2.6, 2.7), .6),
            ski=(.59, .16, (4.2, 3.8, 3.5), (8.2, 6.2, 4.4), (1.3, 1.4, 1.7), (2.6, 2.3, 2.1), 1.0), truck=(.60, .16, (4.0, 3.3, 2.8), (8.2, 5.8, 3.8), (1.2, 1.2, 1.4), (2.6, 2.1, 1.8), 1.4), rv=(.52, .20, (4.2, 2.3, 1.9), (9.5, 4.3, 1.9), (.80, .74, 1.10), (2.3, 1.25, 1.05), 2.0))
@@ -62,7 +73,7 @@ def water(deep=(.004, .022, .026)):
     w.set(color=w.mix(k, w.mix(aer, deep, (.07, .26, .27)), (.80, .84, .86)), rough=w.mix(k, w.mix(far, .045, .10), .75), normal=w.bump(h, .5, 1.0)); return w.m, tv
 
 
-WORDS = dict(bike=[("ONE", 5.00, 7.5, 6.6), ("ROAD.", 5.42, 7.5, 8.2)], truck=[("EVERY", 4.30, 7.0, 6.4), ("RIDE.", 4.82, 7.0, 6.0)])
+WORDS = dict(bike=[("ROAD.", 5.00, 8.0, 8.4), ("ONE", 5.42, 8.0, 6.8)], truck=[("RIDE.", 4.10, 7.5, 6.4), ("EVERY", 4.58, 7.5, 7.0)])      # the first word lies farther away, so the two read from the top of the picture down
 FONT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "motokloz-road", "VendSans-700.ttf")
 
 
@@ -112,7 +123,7 @@ class Loc:
         """random places between lo and hi metres either side of the driven line"""
         L = s.L; i = s.r.integers(0, len(L.t), n); a = s.r.uniform(0, 6.283, n); q = lo + (hi - lo) * s.r.random(n) ** p; return L.x[i] + q * np.cos(a), L.y[i] + q * np.sin(a)
     def forest(s, P, near, far, keep, road, hi=(8, 17), zmin=-1e6, gold=0, clump=-.35, rn=75, rf=900):
-        x, y = s.band(near, keep, rn, 1.3); h = s.r.uniform(*hi, near); q = s.free(x, y, h, keep, road) & (fbm(x / 40, y / 40, 2) > clump - .2); s.put("tn", P["con"][:2], x[q], y[q], h[q], zmin=zmin, steep=1.0); x, y = s.band(far, rn * .8, rf, 1.0); h = s.r.uniform(hi[0], hi[1] * 1.3, far); q = s.free(x, y, h, keep, road) & (fbm(x / 90, y / 90, 3) > clump); s.put("tf", [P["con"][2]], x[q], y[q], h[q], zmin=zmin, steep=1.1)
+        near = int(near * 1.35); x, y = s.band(near, keep, rn, 1.3); h = s.r.uniform(*hi, near); q = s.free(x, y, h, keep, road) & (fbm(x / 40, y / 40, 2) > clump - .2); s.put("tn", P["con"][:2], x[q], y[q], h[q], zmin=zmin, steep=1.0); x, y = s.band(far, rn * .8, rf, 1.0); h = s.r.uniform(hi[0], hi[1] * 1.3, far); q = s.free(x, y, h, max(keep, .6 * rn), road) & (fbm(x / 90, y / 90, 3) > clump); s.put("tf", [P["con"][2]], x[q], y[q], h[q], zmin=zmin, steep=1.1)
         if gold: x, y = s.band(gold, keep, rn, 1.2); h = s.r.uniform(7, 13.5, gold); q = s.free(x, y, h, keep, road) & (fbm(x / 26 + 5, y / 26, 2) > -.05); s.put("an", P["asp"][:2], x[q], y[q], h[q], tilt=.05, zmin=zmin, steep=.9); n = gold * 6; x, y = s.band(n, rn * .8, rf * .8, 1.0); h = s.r.uniform(8, 15, n); q = s.free(x, y, h, keep, road) & (fbm(x / 70 + 5, y / 70, 2) > .12); s.put("af", [P["asp"][2]], x[q], y[q], h[q], zmin=zmin, steep=.9)
     def stones(s, x, y, size, col=(.20, .18, .16), name="stone", sink=.25):
         kids = []; m = Mat(name, rough=.95, spec=.15); p = m.node("ShaderNodeTexCoord", 3); rn = m.t.nodes.new("ShaderNodeObjectInfo").outputs["Random"]; m.set(color=m.mix(rn, tuple(.6 * c for c in col), tuple(1.55 * c for c in col)), normal=m.bump(m.noise(p, 9, 4), .6, .05))
@@ -120,6 +131,7 @@ class Loc:
         for j in range(4): b = bmesh.new(); bmesh.ops.create_icosphere(b, subdivisions=2, radius=.5); v = np.array([q.co for q in b.verts]); f = np.array([[q.index for q in e.verts] for e in b.faces]); b.free(); q = np.random.default_rng(j); v = v * (1 + .30 * vnoise(v[:, 0] * 2.3 + 9 * j, v[:, 1] * 2.3 + v[:, 2] * 1.7)[:, None]) * q.uniform([.8, .6, .45], [1.3, 1, .8]); kids.append(mesh(f"{name}{j}", v, f, m.m, smooth=False))
         NW.r = s.r; NW.put(name + "s", kids, x, y, size, s.h, sink=sink, tilt=.5)
     def turf(s, x, y, lo=.7, hi=1.3, green=0.0, **k):
+        ok = s.clear.query(np.column_stack([x, y]))[0] > 1.5; x, y = x[ok], y[ok]      # no blades in front of the lens
         if not hasattr(s, "gk"):
             s.gk = NW.grass()
             if green: n = s.gk[0].data.materials[0].node_tree; [setattr(i.inputs[j], "default_value", (c[0] * (1 - green) + .11 * green, c[1] * (1 - green) + .17 * green, c[2] * (1 - green) + .035 * green, 1)) for i in n.nodes if i.type == "MIX" for j in (6, 7) for c in [tuple(i.inputs[j].default_value)] if not i.inputs[j].is_linked]
@@ -180,7 +192,7 @@ class Loc:
         t = np.arange(0, L.S + (.35 if s.kind == "rv" else 0), .012); O = [pose(L.g0 + x, s.k) for x in t]; sl = np.clip(np.abs([o.sl for o in O]) * 1.6 - .12, 0, 1); p = np.array([to_local(L, o.p)[:2] for o in O]); yaw = np.array([o.yaw - L.ang for o in O]); pt = lambda x, y: p + np.column_stack([np.cos(yaw) * x - np.sin(yaw) * (y - MID[s.kind]), np.sin(yaw) * x + np.cos(yaw) * (y - MID[s.kind])]); q = L.g0 + t
         if s.kind == "bike": ribbon(pt(*TOUCH["bike"][1]), q, ss(5.1, 5.5, t) * .9, wid); ribbon(pt(*TOUCH["bike"][0]), q, sl * ss(5.3, 5.0, t) * .3, wid)
         elif s.kind == "car": [ribbon(pt(x, y), q, np.maximum(sl, (1 - ss(1.5, 2.2, t)) * (y < 2)) * .95, wid) for x, y in TOUCH["car"]]
-        elif s.kind == "sled": air = np.max([ss(a - .02, a + .02, t) * ss(b + .02, b - .02, t) for a, b in L.air], 0); [ribbon(pt(x, y), q, 1 - air, w) for x, y, w in ((0, .2, .52), (-.46, 2.3, .17), (.46, 2.3, .17))]
+        elif s.kind == "sled": air = np.max([ss(a - .02, a + .02, t) * ss(b + .02, b - .02, t) for a, b in L.air], 0); lip = np.max([ss(a - .16, a - .12, t) * ss(b + .02, b - .02, t) for a, b in L.air], 0); [ribbon(pt(x, y), q, 1 - (lip if y > 1 else np.maximum(air, lip * (t > .5))), w) for x, y, w in ((0, .2, .52), (-.46, 2.3, .17), (.46, 2.3, .17))]
         else: [ribbon(pt(x, y), q, np.clip((.45 if s.kind == "truck" else .25) + sl, 0, 1) * (ss(20, 24, p[:, 1]) if s.kind == "truck" else 1), wid) for x, y in TOUCH[s.kind]]
         if s.kind == "rv":
             for M in S.MATES:
@@ -189,6 +201,7 @@ class Loc:
     # ---- per frame
     def update(s, i, q, eye, car, sh, t):
         for v in s.now: v.outputs[0].default_value = q
+        s.hollow(sh, t, car)
         if s.k == 3: s.lakefield(q, eye, car)
         if s.k in (3, 4): s.spray(q, eye)
         if s.k == 0:
@@ -197,6 +210,15 @@ class Loc:
                 if "spot" not in s.keep: l = bpy.data.lights.new("spot", "SPOT"); l.color = (1, .93, .82); l.spot_size = math.radians(74); l.spot_blend = .7; l.shadow_soft_size = .05; o = bpy.data.objects.new("spot", l); bpy.context.scene.collection.objects.link(o); s.keep["spot"] = o; s.hl = [(n.inputs["Emission Strength"], n.inputs["Emission Strength"].default_value) for M in bpy.data.materials if M.name.startswith(("hl", "drl")) and M.use_nodes for n in M.node_tree.nodes if n.type == "BSDF_PRINCIPLED"]
                 o = s.keep["spot"]; P = pose(q); h = Rz(-s.L.ang) @ P.R; o.location = Vec(to_local(s.L, P.p) + h @ np.array([0, 1.86 - MID["bike"], .98])); o.rotation_euler = Vec(h @ np.array([0, 1, -.10])).to_track_quat("-Z", "Y").to_euler(); o.data.energy = 420 * on; [setattr(n, "default_value", e * on * 1.5) for n, e in s.hl]
             elif "spot" in s.keep and s.keep["spot"].data.energy >= 0 and s.bg.inputs[1].default_value < .5: s.keep["spot"].data.energy = 0; s.bg.inputs[1].default_value = 1.0; s.lamp.energy, s.lamp.color = SUN["bike"]; [setattr(n, "default_value", e) for n, e in s.hl]
+    def hollow(s, sh, t, car):
+        """while the land round the vehicle is wire, the real ground there drops out of the way, so snow or earth never cuts into a vehicle that is meant to be whole"""
+        J = S.jolt_at(sh, t - sh.t0); R = 0.0
+        if J and hasattr(s, "soil"):
+            j, a = J; R = .62 * 1.1 * math.exp(min(max(a - .02, 0) * S.WAVE, 4.0)) * (a > .04) if s.k == j else 14.0 if s.k == j + 1 and a < 1.05 + S.WAIT else 0.0
+        if R == getattr(s, "sunk", 0.0): return
+        m = s.soil.data
+        if not hasattr(s, "co0"): s.co0 = np.empty(3 * len(m.vertices), np.float32); m.vertices.foreach_get("co", s.co0)
+        c = s.co0.reshape(-1, 3).copy(); d = np.hypot(c[:, 0] - car[0], c[:, 1] - car[1]); k = d < R; c[k, 2] -= 7.0; m.vertices.foreach_set("co", c.ravel()); m.update(); s.sunk = R
     def swap(s, n, o):
         if n in s.keep: a = s.keep.pop(n); d = a.data; bpy.data.objects.remove(a); (bpy.data.meshes if n == "near" else bpy.data.pointclouds).remove(d)
         if o: s.keep[n] = o
