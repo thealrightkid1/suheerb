@@ -86,7 +86,7 @@ class Set:
             j = np.arange(0, n, 3); v, f = boxes(np.column_stack([R[j] + r[j] * 5.6, z[j] - .1]), T[j], (.12, .12, .85)); P.append((v, f, np.tile(c3(.30, .29, .28, .2), (len(f), 1)), normals(v, f)))
             for h0, h1, c in ((.48, .60, .50), (.60, .68, .30), (.68, .80, .52)): v = np.concatenate([np.column_stack([R + r * 5.5, z + h0]), np.column_stack([R + r * 5.5, z + h1])]); f = np.concatenate([np.stack([i, i + 1, i + 1 + n], 1), np.stack([i, i + 1 + n, i + n], 1)]); P.append((v, f, np.tile(c3(c, c, c, .1), (len(f), 1)), np.column_stack([-r[f[:, 0] % n], np.full(len(f), .4)])))
             j = np.arange(0, n, 14); v, f = boxes(np.column_stack([R[j] - r[j] * 5.3, z[j] - .1]), T[j], (.10, .10, 1.0)); P.append((v, f, np.tile(c3(.8, .78, .74, .1), (len(f), 1)), normals(v, f)))
-        else: j = np.arange(0, n, 12); v, f = boxes(np.concatenate([np.column_stack([R[j] + r[j] * 6.1 * q, z[j] + .9]) for q in (-1, 1)]), np.concatenate([T[j]] * 2), (.07, .07, 1.7)); P.append((v, f, np.tile(c3(.75, .16, .03, .1), (len(f), 1)), normals(v, f)))
+        else: j = np.arange(0, n, 12); j = j[np.hypot(R[j, 0] - L.x[-1], R[j, 1] - L.y[-1]) > 13]; v, f = boxes(np.concatenate([np.column_stack([R[j] + r[j] * 6.1 * q, z[j] + .9]) for q in (-1, 1)]), np.concatenate([T[j]] * 2), (.07, .07, 1.7)); P.append((v, f, np.tile(c3(.75, .16, .03, .1), (len(f), 1)), normals(v, f)))
         return P
     def water(s):
         """a sheet that ripples; fine near the action"""

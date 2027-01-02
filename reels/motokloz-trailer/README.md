@@ -26,7 +26,8 @@ Rough cut only: real choreography, cameras, timing and sound design; simple draw
 Needs Python 3.13 with `bpy` 5.2, numpy, scipy, numba, opencv, scikit-image, shapely, Pillow, and ffmpeg. `logo_big.png` is made by `logo_big()` in `../motokloz-road/truck.py`.
 ```
 python export.py MODELS bike car sled ski truck rv
-python roughcut.py MODELS FRAMES wide 0:1435        # then phone
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1        # much faster: one thread per worker
+python roughcut.py MODELS FRAMES wide 0:1435        # then phone; about 10 minutes each on 4 cores
 python sound.py sound.wav
 ffmpeg -framerate 24 -i FRAMES/wide_%04d.jpg -i sound.wav -c:v libx264 -crf 17 -pix_fmt yuv420p -c:a aac -b:a 256k -shortest wide.mp4
 ```
