@@ -166,7 +166,7 @@ def sled(raw_):
         if n is None: continue
         c = n.inputs["Base Color"].default_value
         if c[2] > c[0] * 1.4 and c[2] > .1: c[0], c[1], c[2] = ORG; n.inputs["Coat Weight"].default_value = .8; n.inputs["Roughness"].default_value = max(.25, n.inputs["Roughness"].default_value)
-    remat(obs, [("^RED_METAL$", paint()), ("^Cuir$", plain("grip", (.014, .014, .015), .7)), ("^Material.010$", plain("seat", (.016, .016, .018), .6, grain=420))]); return root, body, obs
+    remat(obs, [("CAROSS", plain("guard", (.030, .031, .034), .36, .55, .25)), ("^RED_METAL$", paint()), ("^Cuir$", plain("grip", (.014, .014, .015), .7)), ("^Material.010$", plain("seat", (.016, .016, .018), .6, grain=420))]); return root, body, obs
 def sled_marks(body, obs):
     for s in (-1, 1): stick(obs, (s * .2, 1.60, .71), (0, s, 0), (0, 0, 1), (-s, 0, 0), .31, body, decal("mark", (.9, .9, .88, 1)))
 
