@@ -23,7 +23,7 @@ yz = lambda pts: [(y, sat(y, z)) for y, z in pts]
 def paintwork():
     """white coach, orange skirt, black sweep and a thin orange line, all painted by position"""
     m = Mat("rvpaint", rough=.24, metal=.05, coat=1.0, coatr=.03); _, y, z = m.xyz(m.node("ShaderNodeTexCoord", 3)); u = m.step(y, .2, 6.9); u2 = m.math("DIVIDE", y, 7.2); e = m.math("ADD", 1.02, m.math("MULTIPLY", m.math("POWER", m.math("SUBTRACT", 1.0, u2), 1.7), .74)); d = m.math("SUBTRACT", z, e); W, O, K = (.80, .79, .76), (.93, .215, .002), (.010, .010, .011); wd = m.math("ADD", .09, m.math("ADD", m.math("MULTIPLY", m.math("SUBTRACT", 1.0, u2), .26), m.math("MULTIPLY", m.step(y, 6.75, 7.15), .20)))
-    st = lambda v, c: m.step(v, c - .0025, c + .0025) if not hasattr(c, "links") else m.step(m.math("SUBTRACT", v, c), -.0025, .0025); c = m.mix(st(d, 0.0), O, K); c = m.mix(st(d, wd), c, W); l = m.math("SUBTRACT", d, m.math("ADD", wd, .055)); c = m.mix(m.math("MULTIPLY", st(l, 0.0), m.math("SUBTRACT", 1.0, st(l, .035))), c, O); c = m.mix(st(z, .60), K, c); m.set(color=c); return m.m
+    st = lambda v, c: m.step(v, c - .0025, c + .0025) if not hasattr(c, "links") else m.step(m.math("SUBTRACT", v, c), -.0025, .0025); c = m.mix(st(d, 0.0), O, K); c = m.mix(st(d, wd), c, W); l = m.math("SUBTRACT", d, m.math("ADD", wd, .055)); c = m.mix(m.math("MULTIPLY", st(l, 0.0), m.math("SUBTRACT", 1.0, st(l, .035))), c, O); c = m.mix(st(z, .60), K, c); c = m.mix(m.step(z, 2.70, 2.705), c, O); m.set(color=c); return m.m
 
 
 def build():

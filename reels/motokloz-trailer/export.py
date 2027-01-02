@@ -2,7 +2,7 @@
 import sys, os
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [HERE, os.path.join(HERE, "..", "motokloz-next-ride"), os.path.join(HERE, "..", "motokloz-road")]
 import bpy, numpy as np, importlib
-SKIP = ("sidelogo", "logo", "decal", "ground", "sky"); MODS = dict(bike="bike", car="car", sled="sled", ski="jetski", truck="truck", rv="rv", boat="boat")
+SKIP = ("sidelogo", "logo", "decal", "ground", "sky"); MODS = dict(bike="bike", car="coupe", sled="sled", ski="jetski", truck="pickup", rv="rv", boat="boat")
 
 
 def look(m):
