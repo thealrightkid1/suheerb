@@ -62,13 +62,17 @@ def water(deep=(.004, .022, .026)):
     w.set(color=w.mix(k, w.mix(aer, deep, (.07, .26, .27)), (.80, .84, .86)), rough=w.mix(k, w.mix(far, .045, .10), .75), normal=w.bump(h, .5, 1.0)); return w.m, tv
 
 
+WORDS = dict(bike=[("ONE", 5.00, 7.5, 6.6), ("ROAD.", 5.42, 7.5, 8.2)], truck=[("EVERY", 4.30, 7.0, 6.4), ("RIDE.", 4.82, 7.0, 6.0)])
+FONT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "motokloz-road", "VendSans-700.ttf")
+
+
 class Loc:
     def __init__(s, k):
         L = s.L = LEGS[k]; s.k, s.kind = k, L.kind; s.sun = sunlight(L.kind)
         sky = f"{CACHE}/sky_{s.kind}.exr"
         if not os.path.exists(sky): bake_sky(sky, math.atan2(s.sun[0], s.sun[1]), math.asin(s.sun[2]), s.kind)
         w = bpy.data.worlds.new("w"); bpy.context.scene.world = w; w.use_nodes = True; nt = w.node_tree; s.bg = next(n for n in nt.nodes if n.type == "BACKGROUND"); t = nt.nodes.new("ShaderNodeTexEnvironment"); t.image = bpy.data.images.load(sky); nt.links.new(t.outputs[0], s.bg.inputs[0]); w.cycles.sampling_method = "MANUAL"; w.cycles.sample_map_resolution = 512; l = s.lamp = bpy.data.lights.new("sun", "SUN"); l.energy, l.color = SUN[s.kind]; l.angle = math.radians(.6); o = bpy.data.objects.new("sun", l); bpy.context.scene.collection.objects.link(o); o.rotation_euler = (-Vec(s.sun)).to_track_quat("-Z", "Y").to_euler()
-        s.now = []; s.keep = {}; s.r = np.random.default_rng(20 + k); s.sight(); s.land(); getattr(s, "at_" + s.kind)(); s.trails()
+        s.now = []; s.keep = {}; s.r = np.random.default_rng(20 + k); s.sight(); s.land(); getattr(s, "at_" + s.kind)(); s.trails(); s.paint(WORDS.get(s.kind, ()))
         for o in bpy.data.objects:          # the master plants stand at the centre of the scene: only their copies may be seen
             if o.parent is None and o.name.split(".")[0] in {f"{n}{i}" for n in ("con", "asp", "gr") for i in range(3)}: o.hide_render = True; s.masters = getattr(s, "masters", 0) + 1
         print("HIDDEN MASTERS", getattr(s, "masters", 0), flush=True)
@@ -149,6 +153,17 @@ class Loc:
     def at_rv(s):
         s.ground(terrain("point", (.120, .095, .032), (.065, .070, .024), (.175, .130, .055), (.050, .038, .018), grav=(6, 12), gcol=((.085, .075, .066), (.235, .212, .188)), beach=-.1)); s.lake(-1.3); mountains(-60, c=s.mid); P = NW.plants(); C = S.CEN; n = 4200; a = s.r.uniform(0, 6.283, n); q = 47 + 90 * s.r.random(n); x, y = C[0] + q * np.cos(a), C[1] + q * np.sin(a); h = s.r.uniform(8, 19, n); k = s.free(x, y, h, 16, 7) & (fbm(x / 40, y / 40, 2) > -.35); s.put("tn", P["con"][:2], x[k], y[k], h[k], zmin=-.8); n = 1300; a = s.r.uniform(0, 6.283, n); q = 45 + 60 * s.r.random(n); x, y = C[0] + q * np.cos(a), C[1] + q * np.sin(a); h = s.r.uniform(7, 13, n); k = s.free(x, y, h, 16, 7) & (fbm(x / 26 + 5, y / 26, 2) > .05); s.put("an", P["asp"][:2], x[k], y[k], h[k], zmin=-.8)
         n = 50000; a = s.r.uniform(0, 6.283, n); q = 120 + 1100 * s.r.random(n) ** .8; x, y = C[0] + q * np.cos(a), C[1] + q * np.sin(a); h = s.r.uniform(10, 23, n); k = fbm(x / 110, y / 110, 3) > -.45; s.put("tf", [P["con"][2]], x[k], y[k], h[k], zmin=-.6, steep=1.1); n = 30000; a = s.r.uniform(0, 6.283, n); q = 34 + 40 * s.r.random(n); x, y = C[0] + q * np.cos(a), C[1] + q * np.sin(a); k = (q > 38 + 5 * vnoise(x / 6, y / 6)) & (np.abs(s.L.lateral(x, y)) > 5.5); s.turf(x[k], y[k], .6, 1.3, .25, zmin=-1.0); n = 60000; a = s.r.uniform(0, 6.283, n); q = 40 * np.sqrt(s.r.random(n)); x, y = C[0] + q * np.cos(a), C[1] + q * np.sin(a); s.stones(x, y, s.r.gamma(1.4, .016, n) + .010, (.20, .185, .165))
+
+    def paint(s, lines):
+        """words painted on the road, long in the direction of travel like real road markings: (word, moment the vehicle reaches its middle, length, width)"""
+        if not lines: return
+        from PIL import Image, ImageDraw, ImageFont
+        R = np.asarray(s.L.road, float)[:, :2]; u = np.r_[0, np.cumsum(np.hypot(*np.diff(R, axis=0).T))]; tr = cKDTree(R)
+        for a, (w, t, ln, wd) in enumerate(lines):
+            f = ImageFont.truetype(FONT, 400); b = f.getbbox(w); im = Image.new("L", (b[2] - b[0] + 40, b[3] - b[1] + 40), 0); ImageDraw.Draw(im).text((20 - b[0], 20 - b[1]), w, font=f, fill=255); p = f"{CACHE}/word_{s.kind}_{a}.png"; im.save(f"{p[:-4]}.{os.getpid()}.png"); os.replace(f"{p[:-4]}.{os.getpid()}.png", p); o = pose(s.L.g0 + t, s.k); u0 = u[tr.query(to_local(s.L, o.p)[:2])[1]]
+            v, d = np.linspace(-ln / 2, ln / 2, 90), np.linspace(-wd / 2, wd / 2, 60); c = np.column_stack([np.interp(u0 + v, u, R[:, j]) for j in (0, 1)]); T = np.gradient(c, axis=0); T /= np.linalg.norm(T, axis=1, keepdims=True); n = np.column_stack([T[:, 1], -T[:, 0]]); P = c[:, None] + n[:, None] * d[None, :, None]; z = .004 * np.ones(P.shape[:2]) if s.kind == "bike" else s.hz(P.reshape(-1, 2)).reshape(P.shape[:2])
+            m = Mat(f"word{a}", rough=.62, spec=.3); uv = m.uv(); x = m.t.nodes.new("ShaderNodeTexImage"); x.image = bpy.data.images.load(p); x.image.colorspace_settings.name = "Non-Color"; x.extension = "CLIP"; m.t.links.new(uv, x.inputs[0]); q = m.pos(); wear = m.step(m.math("ADD", m.math("MULTIPLY", m.noise(q, 2.2, 5, .7), .55), m.math("MULTIPLY", m.noise(q, 46, 3, .7), .45)), .36, .47); m.set(color=m.mix(m.noise(q, 7, 4), (.52, .51, .48), (.80, .79, .75))); al = m.math("MULTIPLY", m.math("MULTIPLY", x.outputs[0], wear), .94 if s.kind == "bike" else .82)
+            m.t.links.new(m.node("ShaderNodeMixShader", i0=al, i1=m.node("ShaderNodeBsdfTransparent"), i2=m.b.outputs[0]), m.out.inputs[0]); U = np.stack(np.broadcast_arrays((d / wd + .5)[None], (v / ln + .5)[:, None]), -1); mesh(f"word{a}", np.concatenate([P, (z + .008)[..., None]], -1).reshape(-1, 3), grid(90, 60), m.m, uv=U.reshape(-1, 2))
 
     # ---- marks left on the ground, appearing as they are made
     def trails(s):

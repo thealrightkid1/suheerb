@@ -137,7 +137,7 @@ class Shot:
 def _n(t, k, h): return .55 * np.sin(t * k + h) + .30 * np.sin(t * k * 1.83 + 1.3 + 2 * h) + .15 * np.sin(t * k * 3.1 + 4 * h)
 def camera(s, t, fmt):
     """position, rotation (columns right, up, back), focal length in pixels for a 1280-wide frame"""
-    if s.mode == "take": return s.view(t)
+    if hasattr(s, "view"): return s.view(t)
     tau = t - s.t0; K = s.cam[fmt](tau); q = float(s.q(np.clip(tau, 0, s.dur))); L = LEGS[leg_at(q)]; m = s.mode
     if m == "final": o = to_world(F, CEN); ax = np.stack([np.r_[RT, 0], np.r_[UP, 0], [0, 0, 1]], 1); ax = Rz(F.ang) @ ax; p = o + ax @ K[:3]; l = o + ax @ K[3:6]
     else:
@@ -184,7 +184,11 @@ Shot("All arrive", 8.4, [(0, ("F", 2.75)), (1.1, ("F", 4.05)), (1.45, ("F", 4.3)
      ph=[(0, (2.2, -13, .8), (0, 13, 1.8), 31), (1.45, (1.2, -11, .9), (0, 12, 1.7), 30), (2.6, (.4, -14, 3.6), (0, 9, 1.2), 21), (3.6, (0, -16, 19), (0, 4.5, 0), 21), (4.6, (0, -12, 35), (0, 2.5, 0), 25), (6.3, (0, -1.6, 52), (0, .9, 0), 40), (8.4, (0, .55, 56), (0, .85, 0), 44)], shake=.4)
 Shot("card", 4.0, None, None, None, card="LOGO")
 WAIT = 0.0      # after the hit, the vehicle holds together this long while the land is already wire
-if os.environ.get("CUT") != "old": import take; WAIT = .60; SHOTS[:] = [take.Take(sys.modules[__name__])]
+if os.environ.get("CUT") != "old": import take; WAIT = .60; SHOTS[:] = take.parts(sys.modules[__name__]); Shot("card", 4.0, None, None, None, card="LOGO")
+def lake_eyes():
+    """where the camera is while it is close to the lake: the water is modelled finest there"""
+    if os.environ.get("CUT") == "old": return [camera(q, q.t0 + x * q.dur, "wide")[0] for q in SHOTS if q.name in ("Splash", "Carve") for x in (0, .5, .95)]
+    T = SHOTS[0].T; return [T.view(x)[0] for x in np.arange(T.when(g("D", TS - .4)), T.hits[3], .3)]
 def jolt_at(sh, tau):
     """the hit whose change is still under way: (which, seconds since)"""
     J = [(j, tau - tj) for j, tj in sh.jolt if j < 5 and 0 < tau - tj < 2.3 + WAIT]; return J[-1] if J else None

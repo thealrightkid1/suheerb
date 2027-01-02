@@ -105,6 +105,8 @@ def main():
     try: i_.media_type = "MULTI_LAYER_IMAGE"
     except Exception: pass
     i_.file_format = "OPEN_EXR_MULTILAYER"; i_.color_depth = "16"; i_.exr_codec = "DWAA"; print("BUILT", round(time.time() - t0, 1), flush=True)
+    if os.environ.get("STATS"): import _cycles; _cycles.enable_print_stats()
+    if os.environ.get("TWEAK"): exec(os.environ["TWEAK"], dict(R_=R_, c=c, bpy=bpy, s=s))      # for timing experiments
     for i, st, a in todo:
         t1 = time.time(); t = i / FPS; sh = S.shot_at(t); ts = [min(t + .25 * j / FPS, sh.t1 - 1e-4) for j in range(3)]; qs = [float(sh.q(np.clip(x - sh.t0, 0, sh.dur))) for x in ts]; P = [pose(q) for q in qs]; co.animation_data_clear(); pv = None
         for j, x in enumerate(ts):
@@ -118,7 +120,7 @@ def main():
             for m in S.MATES:
                 n = C[m.kind]; u = (x[0] - m.t0 - .10) / .42; n.show(u > 0)
                 if u > 0: n.drive(L, [m.pose(z) for z in x], i); n.state(99. if u > 1.25 else u)
-        K.update(i, qs[1], eye, to_local(L, P[1].p), sh, t); s.frame_set(i); p = f"{out}/{fmt}_{i:04d}_{k}.exr"; R_.filepath = p + ".part.exr"; bpy.ops.render.render(write_still=True); os.replace(p + ".part.exr", p); print("FRAME", fmt, k, i, st, sh.name, round(time.time() - t1, 1), flush=True)
+        t2 = time.time(); K.update(i, qs[1], eye, to_local(L, P[1].p), sh, t); t3 = time.time(); s.frame_set(i); t4 = time.time(); p = f"{out}/{fmt}_{i:04d}_{k}.exr"; R_.filepath = p + ".part.exr"; bpy.ops.render.render(write_still=True); os.replace(p + ".part.exr", p); print("FRAME", fmt, k, i, st, sh.name, round(time.time() - t1, 1), "of which posing", round(t2 - t1, 1), "scenery", round(t3 - t2, 1), "update", round(t4 - t3, 1), flush=True)
 
 
 if __name__ == "__main__": main()

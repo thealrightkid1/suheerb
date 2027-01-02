@@ -7,7 +7,7 @@ import numpy as np, cv2, story as S, sets, fx
 from draw import solids, shadow, wires, air, puffs
 from story import ss, LEGS, FPS, MID, pose, camera, shot_at, JOLT
 from PIL import Image, ImageDraw, ImageFont
-HERE = os.path.dirname(os.path.abspath(__file__)); ROAD = os.path.join(HERE, "..", "motokloz-road"); SIZE = dict(wide=(1280, 536), phone=(720, 1280))
+HERE = os.path.dirname(os.path.abspath(__file__)); ROAD = os.path.join(HERE, "..", "motokloz-road"); SIZE = dict(wide=(1280, 536), phone=(720, 1280)); SMALL = float(os.environ.get('SMALL', 0))      # SMALL=.5: half-size pictures for quick checks
 ORANGE, HOT, BLUE, ICE = (np.array(c, np.float32) for c in ((1, .36, .015), (1, .80, .46), (.045, .30, .62), (.50, .95, 1.25)))
 HIT = dict(bike=(0, -.72, 0), car=(1, 0, .5), sled=(.5, 1, .1), ski=(.5, 0, 0), truck=(1, 0, .1), rv=(0, 0, .5))      # where each one is struck, from its middle
 T = sets.noise_tile()
@@ -69,7 +69,7 @@ class Film:
 
     def sub(s, sh, t, fmt, W, H, jx, jy):
         """one instant"""
-        p, R, f = camera(sh, t, fmt); cam = (p, R, f, W / 2 + jx, H / 2 + jy); cx, cy = cam[3:]; tau = t - sh.t0; q = float(sh.q(np.clip(tau, 0, sh.dur))); o = pose(q); k = o.k; J = S.jolt_at(sh, tau); rides = []; night = sh.k.get("night"); final = sh.mode == "final"
+        p, R, f = camera(sh, t, fmt); f = f * (SMALL or 1); cam = (p, R, f, W / 2 + jx, H / 2 + jy); cx, cy = cam[3:]; tau = t - sh.t0; q = float(sh.q(np.clip(tau, 0, sh.dur))); o = pose(q); k = o.k; J = S.jolt_at(sh, tau); rides = []; night = sh.k.get("night"); final = sh.mode == "final"
         if J and J[0] == 5: J = None
         lead = s.ride(o.kind); V, n = lead.world(o); rides.append((o, lead, V, n, None))
         if final:
@@ -124,6 +124,7 @@ class Film:
     def frame(s, i, fmt):
         W, H = SIZE[fmt]; t = i / FPS; sh = shot_at(t)
         if sh.card: return finish(None, sh, t, fmt, i)
+        if SMALL: W, H = int(W * SMALL), int(H * SMALL); I = aces8(np.minimum(s.sub(sh, t, fmt, W, H, 0, 0)[1], 9)); return I
         p0, R0, f0 = camera(sh, t, fmt); p1, R1, f1 = camera(sh, min(t + .5 / FPS, sh.t1), fmt); o0, o1 = (pose(float(sh.q(np.clip(x - sh.t0, 0, sh.dur)))) for x in (t, t + .5 / FPS)); mv = 0
         for P0, P1 in ((p0 - R0[:, 2] * 12, p0 - R0[:, 2] * 12), (p0 - R0[:, 2] * 5 - [0, 0, 1], p0 - R0[:, 2] * 5 - [0, 0, 1]), (o0.p, o1.p)): a, b = (P0 - p0) @ R0, (P1 - p1) @ R1; mv = max(mv, np.hypot(*(f0 * a[:2] / max(-a[2], 1) - f1 * b[:2] / max(-b[2], 1))))
         n = int(np.clip(mv / 9, 4, 9)); ac = 0; jit = [(.0, .0), (.33, -.25), (-.3, .3), (-.12, -.38), (.4, .2), (-.42, .05), (.12, .42), (.2, -.1), (-.2, -.15)]
@@ -133,6 +134,7 @@ class Film:
         if len(p):
             K = s.set(o.k); Q = cs(p.astype(np.float32), cam); d = Q[:, 2]; f = cam[2] / 2; X, Y = cam[3] / 2 + f * Q[:, 0] / d, cam[4] / 2 - f * Q[:, 1] / d; rr = np.minimum(f * r / d, 230); ok = (d > .35) & (X > -rr) & (X < W / 2 + rr) & (Y > -rr) & (Y < H / 2 + rr); a = a * wirefade(sh, t) * ss(.3, 1.6, d) * np.where(f * r / d > 230, .5, 1); u = np.nonzero(ok)[0][np.argsort(-d[ok])]; z2 = cv2.resize(Z, (W // 2, H // 2), interpolation=cv2.INTER_NEAREST); base = np.zeros((H // 2, W // 2, 3), np.float32); E = base + 1; cc = (col * (K.amb * 1.0 + K.scol * .34)).astype(np.float32)[u]; args = (X[u], Y[u], d[u], rr[u], a[u]); tail = (np.maximum(r[u] * .9, .25), an[u], s.sp, z2); puffs(*args, cc, *tail, base); puffs(*args, 0 * cc, *tail, E); up = lambda x: cv2.resize(x, (W, H), interpolation=cv2.INTER_LINEAR); C = C * up(E) + up(base)
         return finish(C, sh, t, fmt, i)
+def aces8(C): C = np.maximum(C * .88, 0); a = np.clip(C * (2.51 * C + .03) / (C * (2.43 * C + .59) + .14), 0, 1); a = np.where(a < .0031308, 12.92 * a, 1.055 * a ** (1 / 2.4) - .055); return np.ascontiguousarray((a * 255 + .5).astype(np.uint8))
 def cs(P, cam): Q = (P - cam[0].astype(np.float32)) @ cam[1].astype(np.float32); Q[:, 2] *= -1; return Q
 _I = {}
 def wirefade(sh, t):
