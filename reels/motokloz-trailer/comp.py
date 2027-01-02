@@ -10,7 +10,7 @@ from draw import solids, wires
 from roughcut import ss, cs, logo, gauge, words, paste, wirefade, T, ICE, HOT, ORANGE
 from story import LEGS, FPS, pose, camera, shot_at, JOLT, Rz, to_local
 SIZE = dict(wide=(1920, 804), phone=(1080, 1920)); K0 = 1.5; RC.SIZE = SIZE; RC.S_GAUGE = {f: RC.S_GAUGE[f] * K0 for f in SIZE}; S_GAUGE = RC.S_GAUGE
-EXPO = dict(bike=1.0, car=.80, sled=.61, ski=.92, truck=1.18, rv=.98); DENS = dict(bike=1 / 7000, car=1 / 9000, sled=1 / 12000, ski=1 / 11000, truck=1 / 2600, rv=1 / 13000)
+EXPO = dict(bike=1.0, car=.80, sled=.61, ski=.92, truck=1.18, rv=.98); DENS = dict(bike=1 / 9000, car=1 / 16000, sled=1 / 26000, ski=1 / 18000, truck=1 / 15000, rv=1 / 20000)
 GRADE = dict(bike=((-.012, .002, .012), (.020, .004, -.016)), car=((-.012, .004, .020), (.014, .004, -.008)), sled=((-.012, .004, .022), (.012, .004, -.006)), ski=((-.014, .006, .012), (.018, .005, -.014)), truck=((-.010, .006, .006), (.020, .006, -.016)), rv=((-.006, .003, .008), (.018, .006, -.016)))
 
 
@@ -50,9 +50,9 @@ class Place:
         s.amb = (P[up] * w[:, None, None]).sum((0, 1)) / (w.sum() * 500) * x * .95; s.scol = np.array(c) * e / math.pi * x; hz = P[(el > .01) & (el < .13)].mean(0); hz = np.concatenate([hz] * 3); hz = cv2.GaussianBlur(hz[None], (0, 0), 22)[0][500:1000]; s.hz = hz * x; s.ang = L.ang; s.x = x; s.dens = DENS[kind]; s.kind = kind; s.hi = (s.amb * .75 + s.scol * .62); s.lo = s.amb * .80
     def haze(s, C, m, Z, ray):
         """m: mist pass (0 near, 1 open sky, averaged over the exposure), Z: first-hit distance. The two together say how much of each pixel is sky."""
-        h, w = Z.shape; z = cv2.resize(Z, (w // 2, h // 2), interpolation=cv2.INTER_NEAREST); bad = z > 8900
+        h, w = Z.shape; z = cv2.resize(Z, (w // 2, h // 2), interpolation=cv2.INTER_NEAREST); bad = z > 20000; sk = bad.astype(np.float32)
         if bad.any() and not bad.all(): k = ndimage.distance_transform_edt(bad, return_distances=False, return_indices=True); z = z[k[0], k[1]]
-        g = cv2.resize(cv2.GaussianBlur(np.sqrt(np.clip(z / 9000, 0, .95)).astype(np.float32), (0, 0), 1.5), (w, h)); p = cv2.GaussianBlur(ss(.06, .96, (m - g) / (1 - g)).astype(np.float32), (0, 0), 1.6)[..., None]; l = ray @ Rz(s.ang); az = np.arctan2(l[..., 0], l[..., 1]); f = s.hz[s.col(az) % 500]; cs_ = np.clip(ray @ s.sun, 0, 1)[..., None]; f = f * .92 + s.scol * (cs_ ** 8 * .05 + cs_ ** 40 * .10); e = (1 - np.exp(-9000 * g * g * s.dens))[..., None] * (1 - p) + p * .26 * np.exp(-np.maximum(ray[..., 2:], 0) / .035); f = f * np.float32([.010, .013, .020]) if getattr(s, 'night', 0) else f; s.sky = p[..., 0]; return (C * (1 - e) + f * e).astype(np.float32)
+        D = cv2.resize(cv2.GaussianBlur(np.sqrt(np.clip(z / 9000, 0, 3)).astype(np.float32), (0, 0), 1.5), (w, h)); g = np.minimum(D, .95); far = ss(.74, .88, D); sk = cv2.resize(cv2.GaussianBlur(sk, (0, 0), 1.2), (w, h)); p = cv2.GaussianBlur(ss(.30, .97, (m - g) / (1 - g)).astype(np.float32), (0, 0), 1.6); p = (p * (1 - far) + sk * far)[..., None]; l = ray @ Rz(s.ang); az = np.arctan2(l[..., 0], l[..., 1]); f = s.hz[s.col(az) % 500]; cs_ = np.clip(ray @ s.sun, 0, 1)[..., None]; f = f * .92 + s.scol * (cs_ ** 8 * .05 + cs_ ** 40 * .10); e = (1 - np.exp(-9000 * D * D * s.dens))[..., None] * (1 - p) + p * .26 * np.exp(-np.maximum(ray[..., 2:], 0) / .035); f = f * np.float32([.010, .013, .020]) if getattr(s, 'night', 0) else f; s.sky = p[..., 0]; return (C * (1 - e) + f * e).astype(np.float32)
     def col(s, az): return ((.25 + az / (2 * np.pi)) * 500).astype(int)
 def RC_exr(p):
     with OpenEXR.File(p) as f: c = f.channels(); v = c.get("RGB") or c.get("RGBA") or next(iter(c.values())); return v.pixels[..., :3].astype(np.float32)
