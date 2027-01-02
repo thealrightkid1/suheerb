@@ -96,8 +96,8 @@ class Final(RC.Film):
         """old place -> wire world -> new place, spreading from the point of impact"""
         k, a = J; tj = t - sh.t0 - a; c = pose(JOLT[k] - 1e-4).p; w = float(ss(.2, 1.2, a)); c = c * (1 - w) + o.p * w + [0, 0, .4]; A = s.plate(fmt, i, k, W, H, ray) if a < .88 else None; B = s.plate(fmt, i, k + 1, W, H, ray) if a > .76 else None; p = cam_(t + .25 / FPS)[0]
         nz = cv2.remap(np.pad(T, ((0, 1), (0, 1)), 'wrap').astype(np.float32), ((ray[..., 1] * 250 + ray[..., 2] * 330) % 512).astype(np.float32), ((ray[..., 0] * 330) % 512).astype(np.float32), cv2.INTER_LINEAR)
-        def dist(Z): return np.linalg.norm(ry * np.minimum(Z, 2600.)[..., None] + (p - c).astype(np.float32), axis=-1) * (.78 + .44 * nz)
-        dA, dB = dist(A[1]) if A else None, dist(B[1]) if B else None; n = 8; out = 0; Zk = None
+        def dist(Z, far=2600.): return np.linalg.norm(ry * np.minimum(Z, far)[..., None] + (p - c).astype(np.float32), axis=-1) * (.78 + .44 * nz)
+        dA, dB = dist(A[1]) if A else None, dist(B[1], 260.) if B else None; n = 8; out = 0; Zk = None
         for j in range(n):
             tt = t + (j + .5) / n * .5 / FPS; x = tt - sh.t0 - tj; cj = cam_(tt); jx, jy = (((j * 3) % 8) / 8 - .44, j / 8 - .44); r1 = 1.1 * math.exp(min(max(x - .02, 0) * 9.5, 30)); r2 = math.exp((x - 1.08) * 7.5) if x > 1.0 else 0.0
             if r2 < 3400: Z, C = s.wire(k, x, (*cj, W / 2 + jx, H / 2 + jy), W, H, tt, pose(float(sh.q(min(tt - sh.t0, sh.dur)))).p)
@@ -115,7 +115,7 @@ class Final(RC.Film):
         p, r, a, col, an, born = fx.puffs_at(s.P, q); night = sh.k.get("night")
         for k, tj in sh.jolt: a = np.where(born < JOLT[k] + .07, a * (1 - float(ss(.12, .40, t - sh.t0 - tj))), a * (.5 if k == 0 else 1)) if k < 5 else a
         if not len(p) or night: return C
-        Q = cs(p.astype(np.float32), cam); d = Q[:, 2]; a = a * (.07 + .35 * ss(1.8, 4.2, np.linalg.norm(p - pose(q).p, axis=1))) * np.where(d < np.linalg.norm(pose(q).p - cam[0]), .35, 1) if pl.kind == 'ski' else a; f = cam[2] / 2; w, h = W // 2, H // 2; x, y = w / 2 + f * Q[:, 0] / d, h / 2 - f * Q[:, 1] / d; rr = f * r / np.maximum(d, .05); big = rr > 330; rr = np.minimum(rr, 330); ok = (d > .35) & (x > -rr) & (x < w + rr) & (y > -rr) & (y < h + rr); a = a * wirefade(sh, t) * ss(.3, 1.6, d) * np.where(big, .5, 1); u = np.nonzero(ok)[0][np.argsort(-d[ok])]
+        Q = cs(p.astype(np.float32), cam); d = Q[:, 2]; a = a * (.07 + .35 * ss(1.8, 4.2, np.linalg.norm(p - pose(q).p, axis=1))) * np.where(d < np.linalg.norm(pose(q).p - cam[0]), .35, 1) if pl.kind == 'ski' else a * np.where(d < np.linalg.norm(pose(q).p - cam[0]) + 1, .45, .85) if pl.kind == 'car' else a; f = cam[2] / 2; w, h = W // 2, H // 2; x, y = w / 2 + f * Q[:, 0] / d, h / 2 - f * Q[:, 1] / d; rr = f * r / np.maximum(d, .05); big = rr > 330; rr = np.minimum(rr, 330); ok = (d > .35) & (x > -rr) & (x < w + rr) & (y > -rr) & (y < h + rr); a = a * wirefade(sh, t) * ss(.3, 1.6, d) * np.where(big, .5, 1); u = np.nonzero(ok)[0][np.argsort(-d[ok])]
         if not len(u): return C
         sv = pl.sun @ cam[1]; n = math.hypot(sv[0], sv[1]) + 1e-6; fwd = max(0., -sv[2]); hi = pl.hi * (1 + .9 * fwd ** 3); z2 = cv2.resize(Z, (w, h), interpolation=cv2.INTER_NEAREST); v2 = cv2.resize(veh, (w, h), interpolation=cv2.INTER_AREA); out = 0; has = v2.max() > .6
         for on in ((False, True) if has else (False,)):
