@@ -69,6 +69,9 @@ class Loc:
         if not os.path.exists(sky): bake_sky(sky, math.atan2(s.sun[0], s.sun[1]), math.asin(s.sun[2]), s.kind)
         w = bpy.data.worlds.new("w"); bpy.context.scene.world = w; w.use_nodes = True; nt = w.node_tree; s.bg = next(n for n in nt.nodes if n.type == "BACKGROUND"); t = nt.nodes.new("ShaderNodeTexEnvironment"); t.image = bpy.data.images.load(sky); nt.links.new(t.outputs[0], s.bg.inputs[0]); w.cycles.sampling_method = "MANUAL"; w.cycles.sample_map_resolution = 512; l = s.lamp = bpy.data.lights.new("sun", "SUN"); l.energy, l.color = SUN[s.kind]; l.angle = math.radians(.6); o = bpy.data.objects.new("sun", l); bpy.context.scene.collection.objects.link(o); o.rotation_euler = (-Vec(s.sun)).to_track_quat("-Z", "Y").to_euler()
         s.now = []; s.keep = {}; s.r = np.random.default_rng(20 + k); s.sight(); s.land(); getattr(s, "at_" + s.kind)(); s.trails()
+        for o in bpy.data.objects:          # the master plants stand at the centre of the scene: only their copies may be seen
+            if o.parent is None and o.name.split(".")[0] in {f"{n}{i}" for n in ("con", "asp", "gr") for i in range(3)}: o.hide_render = True; s.masters = getattr(s, "masters", 0) + 1
+        print("HIDDEN MASTERS", getattr(s, "masters", 0), flush=True)
     # ---- what must stay clear: the driven line, the cameras, and the lines of sight
     def sight(s):
         C = []
